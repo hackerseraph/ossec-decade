@@ -41,7 +41,7 @@ echo "<h1>User mapping by system: </h1>\n\n";
 $int_count = 0;
 foreach($mapping_list as $key => $system)
 {
-    echo '<a href="#'.$int_count.'" id="blue">'.$key.'</a><br />'."\n";
+    echo '<a href="#'.$int_count.'" id="blue">'.os_html($key).'</a><br />'."\n";
     $int_count++;
 }
 
@@ -50,6 +50,7 @@ echo '<table width="50%">';
 $int_count = 0;
 foreach($mapping_list as $key => $system)
 {
+    $key = os_html($key);
     $close_tag = "";
     echo '<a name="'.$int_count.'"></a>'."\n";
     
@@ -67,7 +68,7 @@ foreach($mapping_list as $key => $system)
 
     foreach($system as $user_list)
     {
-        echo $user_list{'proto'}.": ".$user_list{'user'}."<br />\n";
+        echo os_html($user_list['proto']).": ".os_html($user_list['user'])."<br />\n";
     }
     
     echo $close_tag;

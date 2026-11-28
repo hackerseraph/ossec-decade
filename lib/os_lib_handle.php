@@ -32,6 +32,27 @@
  * @param unknown_type $ossec_refresh_time
  * @return unknown
  */
+function os_html($value)
+{
+    return htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+}
+
+function os_alert_key($value)
+{
+    return 'v' . substr(hash('sha256', (string)$value), 0, 20);
+}
+
+function os_day_starts($start, $end)
+{
+    $timezone = new DateTimeZone(date_default_timezone_get());
+    $day = (new DateTimeImmutable('@'.(int)$start))->setTimezone($timezone)->setTime(0, 0);
+    $last = (new DateTimeImmutable('@'.(int)$end))->setTimezone($timezone)->setTime(0, 0);
+    while ($day <= $last) {
+        yield $day->getTimestamp();
+        $day = $day->modify('+1 day');
+    }
+}
+
 function os_check_config($ossec_dir, $ossec_max_alerts_per_page,
                          $ossec_search_level, $ossec_search_time,
                          $ossec_refresh_time)
@@ -81,21 +102,21 @@ function os_check_config($ossec_dir, $ossec_max_alerts_per_page,
  */
 function os_handle_start($dir)
 {
-    $ossec_handle{'dir'} = NULL;
-    $ossec_handle{'agent_dir'} = NULL;
-    $ossec_handle{'name'} = NULL;
-    $ossec_handle{'error'} = NULL;
+    $ossec_handle['dir'] = NULL;
+    $ossec_handle['agent_dir'] = NULL;
+    $ossec_handle['name'] = NULL;
+    $ossec_handle['error'] = NULL;
 
 
     /* 20 minutes */
-    $ossec_handle{'notify_time'} = 1200;
+    $ossec_handle['notify_time'] = 1200;
 
     $dh = NULL;
     if($dh = opendir($dir))
     {
         closedir($dh);
-        $ossec_handle{'dir'} = $dir;
-        $ossec_handle{'agent_dir'} = $dir."/queue/agent-info";
+        $ossec_handle['dir'] = $dir;
+        $ossec_handle['agent_dir'] = $dir."/queue/agent-info";
         
         return($ossec_handle);
     }

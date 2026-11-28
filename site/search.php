@@ -28,7 +28,7 @@ if($ossec_handle == NULL)
 
 
 /* Initializing some variables */
-$u_final_time = time(0);
+$u_final_time = time();
 $u_init_time = $u_final_time - $ossec_search_time;
 $u_level = $ossec_search_level;
 $u_pattern = "";
@@ -54,7 +54,7 @@ $used_stored = 0;
 /* Getting search id */
 if(isset($_POST['searchid']))
 {
-    if(preg_match('/^[a-z0-9]+$/', $_POST['searchid']))
+    if(preg_match('/^[a-f0-9]{32}$/D', $_POST['searchid']))
     {
         $USER_searchid = $_POST['searchid'];
     }
@@ -116,7 +116,7 @@ if(isset($_POST['finaldate']))
 }
 if(isset($_POST['level']))
 {
-    if((is_numeric($_POST['level'])) &&
+    if((preg_match('/^[0-9]+$/D', $_POST['level'])) &&
         ($_POST['level'] > 0) &&
         ($_POST['level'] < 16))
     {
@@ -126,7 +126,7 @@ if(isset($_POST['level']))
 }
 if(isset($_POST['page']))
 {
-    if((is_numeric($_POST['page'])) &&
+    if((preg_match('/^[0-9]+$/D', $_POST['page'])) &&
         ($_POST['page'] > 0) &&
         ($_POST['page'] <= 999))
     {
@@ -240,7 +240,7 @@ if( array_key_exists( 'search', $_POST ) ) {
     if($_POST['search'] == "Search")
     {
         /* Creating new search id */
-        $USER_searchid = md5(uniqid(rand(), true));
+        $USER_searchid = bin2hex(random_bytes(16));
         $USER_page = 1;
     }
     else if($_POST['search'] == "<< First")
@@ -481,12 +481,22 @@ if(!isset($USER_init) || !isset($USER_final) || !isset($USER_level))
     echo "<b>No search performed.</b><br />\n";
     return(1);
 }
+if ($USER_init > $USER_final || $USER_final - $USER_init > 366 * 86400) {
+    echo '<b class="red">Choose a valid date range of at most 366 days.</b>';
+    return;
+}
+foreach (array($USER_rule, $USER_group, $USER_log) as $pattern) {
+    if ($pattern !== NULL && @preg_match('/'.$pattern.'/', '') === false) {
+        echo '<b class="red">Invalid search pattern.</b>';
+        return;
+    }
+}
 
 $output_list = NULL;
 
 
 /* Getting stored alerts */
-if($_POST['search'] != "Search")
+if(($_POST['search'] ?? '') != "Search")
 {
     $output_list = os_getstoredalerts($ossec_handle, $USER_searchid);
     $used_stored = 1;
@@ -496,13 +506,19 @@ if($_POST['search'] != "Search")
 else
 {
     /* Getting alerts */
-    $output_list = os_searchalerts($ossec_handle, $USER_searchid,
+    try {
+        $output_list = os_searchalerts($ossec_handle, $USER_searchid,
                                    $USER_init, $USER_final,
                                    $ossec_max_alerts_per_page,
                                    $USER_level,$USER_rule, $LOCATION_pattern,
                                    $USER_pattern, $USER_group,
                                    $USER_srcip, $USER_user,
                                    $USER_log);
+    } catch (RuntimeException $error) {
+        error_log($error->getMessage());
+        echo '<b class="red">Unable to store search results. Check the server logs and cache configuration.</b>';
+        return;
+    }
 }
 
 if($output_list == NULL || $output_list[1] == NULL)
@@ -520,7 +536,7 @@ if($output_list == NULL || $output_list[1] == NULL)
 
 
 /* Checking for no return */
-if(!isset($output_list[0]{'count'}))
+if(!isset($output_list[0]['count']))
 {
     echo "<b class='red'>Nothing returned. </b><br />\n";
     return(1);
@@ -528,27 +544,27 @@ if(!isset($output_list[0]{'count'}))
 
 
 /* Checking maximum page size */
-if($USER_page >= $output_list[0]{'pg'})
+if($USER_page >= $output_list[0]['pg'])
 {
-    $USER_page = $output_list[0]{'pg'};
+    $USER_page = $output_list[0]['pg'];
 }
 
 /* Page 1 will become the latest and the latest, page 1 */
-$real_page = ($output_list[0]{'pg'} + 1) - $USER_page;
+$real_page = ($output_list[0]['pg'] + 1) - $USER_page;
 
 
-echo "<b>Total alerts found: </b>".$output_list[0]{'count'}."<br />";
+echo "<b>Total alerts found: </b>".$output_list[0]['count']."<br />";
 
-if($output_list[0]{'pg'} > 1)
+if($output_list[0]['pg'] > 1)
 {
     echo "<b>Output divided in </b>".
-         $output_list[0]{'pg'}." pages.<br />";
+         $output_list[0]['pg']." pages.<br />";
 
     echo '<br /><form name="dopage" method="post" action="index.php?f=s">';
 }
 
 
-if($output_list[0]{'pg'} > 1)
+if($output_list[0]['pg'] > 1)
 {
     echo '
         <input type="submit" name="search" value="<< First" class="button"
@@ -558,7 +574,7 @@ if($output_list[0]{'pg'} > 1)
                class="formText" />
          ';
 
-    echo 'Page <b>'.$USER_page.'</b> ('.$output_list[0]{$real_page}.' alerts)';
+    echo 'Page <b>'.$USER_page.'</b> ('.$output_list[0][$real_page].' alerts)';
 }
 
 /* Currently page */
@@ -579,7 +595,7 @@ echo '
                          value="'.$ossec_max_alerts_per_page.'" />';
 
 
-if($output_list[0]{'pg'} > 1)
+if($output_list[0]['pg'] > 1)
 {
 echo '
     &nbsp;&nbsp;
@@ -593,7 +609,7 @@ echo '
 
 
 /* Checking if page exists */
-if(!isset($output_list[0]{$real_page}) ||
+if(!isset($output_list[0][$real_page]) ||
    (strlen($output_list[$real_page]) < 5) ||
    (!file_exists($output_list[$real_page])))
 {
@@ -613,6 +629,10 @@ if($fp)
     {
         echo fgets($fp);
     }
+    fclose($fp);
+} else {
+    error_log('Unable to read stored search results.');
+    echo '<b class="red">Unable to read stored search results.</b>';
 }
 
 /* EOF */

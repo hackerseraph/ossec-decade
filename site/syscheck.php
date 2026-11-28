@@ -66,7 +66,7 @@ echo '
 <td>
 Agent name: </td><td><select name="agentpattern" class="formText">';
 
-foreach($syscheck_list as $agent => $agent_name)
+foreach(($syscheck_list ?? array()) as $agent => $agent_name)
 {
     $sl = "";
     if($agent == "global_list")
@@ -77,8 +77,8 @@ foreach($syscheck_list as $agent => $agent_name)
     {
         $sl = ' selected="selected"';
     }
-    echo '<option value="'.$agent.'" '.$sl.
-         '> &nbsp; '.$agent.'</option>
+    echo '<option value="'.os_html($agent).'" '.$sl.
+         '> &nbsp; '.os_html($agent).'</option>
          ';
 }
 
@@ -110,7 +110,7 @@ if( array_key_exists( 'ss', $_POST ) ) {
 
 /* Last modified files */
 echo "<br /><h2>Latest modified files (for all agents): </h2>\n\n";
-if(($syscheck_list == NULL) || ($syscheck_list{'global_list'} == NULL))
+if(empty($syscheck_list['global_list']['files']))
 {
     echo '<ul class="ulsmall bluez">
         No integrity checking information available.<br />
@@ -122,14 +122,16 @@ else
 {
 
    echo '<table><tr><td valign="top">';
-   if(isset($syscheck_list{'global_list'}) && 
-      isset($syscheck_list{'global_list'}{'files'}))
+   if(isset($syscheck_list['global_list']) &&
+      isset($syscheck_list['global_list']['files']))
    {
        $last_mod_date = "";
        $sk_count = 0;
        
-       foreach($syscheck_list{'global_list'}{'files'} as $syscheck)
+       foreach($syscheck_list['global_list']['files'] as $syscheck)
        {
+           $syscheck[1] = os_html($syscheck[1]);
+           $syscheck[2] = os_html($syscheck[2]);
            $sk_count++;
            
            # Initing file name

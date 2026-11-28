@@ -14,7 +14,7 @@
 
 function __os_getdb($file, $_name)
 {
-    $db_list = NULL;
+    $db_list = array();
     $mod_list = NULL;
     $db_count = 1;
     $set_size = 1;
@@ -34,15 +34,13 @@ function __os_getdb($file, $_name)
     /* Database pattern */
     $skpattern = "/^\S\S\S(\d+):(\d+):(\d+:\d+):(\S+):(\S+) \!(\d+) (.+)$/";
     
-    while(!feof($fp))
+    while(($buffer = fgets($fp, 4096)) !== false)
     {
-        $buffer = fgets($fp, 4096);
         $buffer = rtrim($buffer);
 
 
         /* Sanitizing input */
-        $buffer = preg_replace("/</", "&lt;", $buffer);
-        $buffer = preg_replace("/>/", "&gt;", $buffer);
+        $buffer = os_html($buffer);
 
 
         if(preg_match($skpattern, $buffer, $regs))
@@ -60,27 +58,27 @@ function __os_getdb($file, $_name)
                 $sk_file_name = chunk_split($sk_file_name, 45, " ");
             }
                  
-            if(isset($db_list{$sk_file_name}))
+            if(isset($db_list[$sk_file_name]))
             {
-                $mod_list{$time_stamp} = array($db_count, $regs[7]);
+                $mod_list[$time_stamp] = array($db_count, $regs[7]);
 
-                $db_list{$sk_file_name}{'ct'} = $db_count;
-                $db_list{$sk_file_name}{'time'} = $time_stamp;
+                $db_list[$sk_file_name]['ct'] = $db_count;
+                $db_list[$sk_file_name]['time'] = $time_stamp;
                 
-                $db_list{$sk_file_name}{'size'} = 
-                        $db_list{$sk_file_name}{'size'} . 
+                $db_list[$sk_file_name]['size'] =
+                        $db_list[$sk_file_name]['size'] .
                         "<br />&nbsp;&nbsp; -> &nbsp;&nbsp;<br /> ".
                         $sk_file_size;
-                $db_list{$sk_file_name}{'sum'} = 
-                        $db_list{$sk_file_name}{'sum'} . 
+                $db_list[$sk_file_name]['sum'] =
+                        $db_list[$sk_file_name]['sum'] .
                         "<br />&nbsp;&nbsp; -> &nbsp;&nbsp;<br /> ".
                         "md5 $sk_file_md5 <br />" . "sha1 $sk_file_sha1";
             }
             else
             {
-                $db_list{$sk_file_name}{'time'} = $time_stamp;
-                $db_list{$sk_file_name}{'size'} = $sk_file_size;
-                $db_list{$sk_file_name}{'sum'} = "md5 $sk_file_md5 <br />" .
+                $db_list[$sk_file_name]['time'] = $time_stamp;
+                $db_list[$sk_file_name]['size'] = $sk_file_size;
+                $db_list[$sk_file_name]['sum'] = "md5 $sk_file_md5 <br />" .
                                                  "sha1 $sk_file_sha1";
             }
             
@@ -106,7 +104,7 @@ function __os_getdb($file, $_name)
         }
     }
     
-    echo "\n<br /><h2>Integrity Checking database: $_name</h2>\n";
+    echo "\n<br /><h2>Integrity Checking database: ".os_html($_name)."</h2>\n";
     
 
     /* Printing db */
@@ -136,20 +134,20 @@ function __os_getdb($file, $_name)
             $sk_class = 'class="odd">';
         }
 
-        if(isset($list_val{'ct'}))
+        if(isset($list_val['ct']))
         {
-            $sk_point = '<a id="id_'.$list_val{'ct'}.'" />';
+            $sk_point = '<a id="id_'.$list_val['ct'].'" />';
         }
         
         echo '<tr '.$sk_class.'<td width="45%" valign="top">'.
             $sk_point.
             $list_name.'</td><td width="53%" valign="top">'.
-            $list_val{'sum'}.'</td>';
+            $list_val['sum'].'</td>';
         
         if($set_size == 1)
         {
             echo '    
-            <td width="2%" valign="top">'.$list_val{'size'}.'</td>';
+            <td width="2%" valign="top">'.$list_val['size'].'</td>';
         }
         echo '</tr>
              ';
@@ -172,14 +170,13 @@ function __os_getchanges($file, &$g_last_changes, $_name)
     {
         return(NULL);
     }
-    fseek($fp, -12000, SEEK_END);
-
-
-    /* Cleaning up first entry */
-    $buffer = fgets($fp, 4096);
-    while(!feof($fp))
+    $size = filesize($file);
+    if ($size > 12000) {
+        fseek($fp, -12000, SEEK_END);
+        fgets($fp, 4096);
+    }
+    while(($buffer = fgets($fp, 4096)) !== false)
     {
-        $buffer = fgets($fp, 4096);
         $buffer = rtrim($buffer);
 
         if( preg_match( '/^(\+|#)/', $buffer ) )
@@ -188,7 +185,9 @@ function __os_getchanges($file, &$g_last_changes, $_name)
         }
 
         $new_buffer = strstr($buffer, ':');
+        if ($new_buffer === false) continue;
         $new_buffer = strstr($new_buffer, '!');
+        if ($new_buffer === false) continue;
         
         $skpattern = "/^\!(\d+) (.+)$/";
         if(preg_match($skpattern, $new_buffer, $regs))
@@ -200,37 +199,39 @@ function __os_getchanges($file, &$g_last_changes, $_name)
             /* If the list is small */
             if($list_size < 20)
             {
-                $change_list{$sk_file_name} = $time_stamp;        
+                $change_list[$sk_file_name] = $time_stamp;
             }
             else
             {
                 arsort($change_list);
                 array_pop($change_list);
-                $change_list{$sk_file_name} = $time_stamp;
+                $change_list[$sk_file_name] = $time_stamp;
             }
 
             /* Global list */
-            if(sizeof($g_last_changes{'files'}) < 100)
+            if(sizeof($g_last_changes['files']) < 100)
             {
-                $g_last_changes{'files'}[] = 
+                $g_last_changes['files'][] =
                                     array($time_stamp, $_name, $sk_file_name);
+                rsort($g_last_changes['files']);
+                $g_last_changes['lowest'] = end($g_last_changes['files'])[0];
 
-                if(!isset($g_last_changes{'lowest'}))
+                if(!isset($g_last_changes['lowest']))
                 {
-                    $g_last_changes{'lowest'} = $time_stamp;
+                    $g_last_changes['lowest'] = $time_stamp;
                 }
-                if($time_stamp < $g_last_changes{'lowest'})
+                if($time_stamp < $g_last_changes['lowest'])
                 {
-                    $g_last_changes{'lowest'} = $time_stamp;
+                    $g_last_changes['lowest'] = $time_stamp;
                 }
-                rsort($g_last_changes{'files'});
+                rsort($g_last_changes['files']);
             }
-            else if($time_stamp > $g_last_changes{'lowest'})
+            else if($time_stamp > $g_last_changes['lowest'])
             {
-                rsort($g_last_changes{'files'});
-                array_pop($g_last_changes{'files'});
+                rsort($g_last_changes['files']);
+                array_pop($g_last_changes['files']);
                 
-                $g_last_changes{'files'}[] =
+                $g_last_changes['files'][] =
                                     array($time_stamp, $_name, $sk_file_name);
             }
         }
@@ -249,7 +250,7 @@ function os_syscheck_dumpdb($ossec_handle, $agent_name)
     $syscheck_list = NULL;
     $syscheck_count = 0;
 
-    $sk_dir = $ossec_handle{'dir'}."/queue/syscheck";
+    $sk_dir = $ossec_handle['dir']."/queue/syscheck";
 
     
     /* Getting all agent files */
@@ -310,10 +311,11 @@ function os_getsyscheck($ossec_handle)
 {
     $dh = NULL;
     $file = NULL;
-    $syscheck_list = NULL;
+    $syscheck_list = array();
+    $g_last_changes = array('files' => array());
     $syscheck_count = 0;
 
-    $sk_dir = $ossec_handle{'dir'}."/queue/syscheck";
+    $sk_dir = $ossec_handle['dir']."/queue/syscheck";
 
     
     /* Getting all agent files */
@@ -354,13 +356,13 @@ function os_getsyscheck($ossec_handle)
                 }
             }
             
-            $syscheck_list{$_name}{'list'} = 
+            $syscheck_list[$_name]['list'] =
                 __os_getchanges($sk_dir."/".$file, $g_last_changes, $_name);
                 
             $syscheck_count++;
         }
         closedir($dh);
-        $syscheck_list{'global_list'} = $g_last_changes;
+        $syscheck_list['global_list'] = $g_last_changes;
         return($syscheck_list);
     }
 

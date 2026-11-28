@@ -45,28 +45,32 @@ class Ossec_Alert {
 
     function toHtml( ) {
 
-        $date    = date('Y M d H:i:s', $this->time);
-        $id_link = "<a href=\"http://www.ossec.net/doc/search.html?q=rule-id-{$this->id}\">{$this->id}</a>";
-        $message = join( '<br/>', $this->msg );
+        $date    = date('Y M d H:i:s', (int)$this->time);
+        $id = os_html($this->id);
+        $level = os_html($this->level);
+        $description = os_html($this->description);
+        $location = os_html($this->location);
+        $id_link = '<a href="https://www.ossec.net/doc/search.html?q=rule-id-' . rawurlencode((string)$this->id) . '">' . $id . '</a>';
+        $message = join( '<br/>', array_map('os_html', $this->msg) );
 
         $srcip = "";
         if( $this->srcip != '(none)' && $this->srcip != "") {
-            $srcip = "<div class=\"alertindent\">Src IP: </div>{$this->srcip}<br/>";
+            $srcip = '<div class="alertindent">Src IP: </div>'.os_html($this->srcip).'<br/>';
         }
 
         $user = "";
         if( $this->user != '') {
-            $user = "<div class=\"alertindent\">User: </div>{$this->user}<br/>";
+            $user = '<div class="alertindent">User: </div>'.os_html($this->user).'<br/>';
         }
 
-        $class = "level_{$this->level} id_{$this->id} srcip_{$this->srcip}";
+        $class = 'level_'.os_alert_key($this->level).' id_'.os_alert_key($this->id).' srcip_'.os_alert_key($this->srcip);
 
         return <<<HTML
         <div class="alert $class">
             <span class="alertdate">$date</span>
-            <div class="alertindent">Level: </div><div class="alertlevel">{$this->level} - <span class="alertdescription">{$this->description}</span></div>
+            <div class="alertindent">Level: </div><div class="alertlevel">$level - <span class="alertdescription">$description</span></div>
             <div class="alertindent">Rule Id: </div>$id_link <br />
-            <div class="alertindent">Location: </div>{$this->location}<br />
+            <div class="alertindent">Location: </div>$location<br />
             $srcip
             $user
             <div class="msg">$message</div>

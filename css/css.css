@@ -808,3 +808,54 @@ ul.message
 	margin-left: 0px;
 	margin-top: 0px;
 }
+
+/* A restrained refresh, keeping the original layout and OSSEC colors. */
+body {
+	background: #eef1f4;
+	color: #26323b;
+	font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+	line-height: 1.5;
+}
+#header, #container, #footer {
+	box-sizing: border-box;
+	width: min(100%, 1020px);
+}
+#headertitle { border-radius: 6px 6px 0 0; }
+#nav { border-bottom-color: #e87939; }
+#nav ul { margin-top: 0; }
+#nav li a, #nav li a:visited {
+	height: auto;
+	padding: 10px 12px;
+	font-size: 1.15em;
+}
+#content_box {
+	box-sizing: border-box;
+	width: 100%;
+	border-radius: 0 0 6px 6px;
+	padding: 20px;
+	box-shadow: 0 2px 8px rgba(28, 44, 58, 0.08);
+}
+#content { box-sizing: border-box; padding: 0; }
+h1 { font-size: 2em; }
+h2 { color: #394b58; font-size: 1.45em; }
+table th { background: #456b80; border-bottom: 0; padding: 5px 8px; }
+.alert { background: #f7f9fa; border-bottom-color: #e7c2aa; padding: 10px; }
+.msg { background: #edf1f3; padding: 8px; overflow-wrap: anywhere; }
+.button, .formText, .formSelect, .text {
+	border: 1px solid #b6c1c8;
+	border-radius: 3px;
+	font: inherit;
+	padding: 5px 7px;
+}
+.button { background: #456b80; color: #fff; cursor: pointer; }
+.formText, .formSelect, .text { background: #fff; color: #26323b; }
+a:focus-visible, input:focus-visible, select:focus-visible {
+	outline: 2px solid #176a9b;
+	outline-offset: 2px;
+}
+pre { max-width: 100%; }
+@media (max-width: 700px) {
+	#header, #container, #footer { padding: 8px; }
+	#nav li a, #nav li a:visited { margin-left: 0; font-size: 1em; }
+	#content_box { padding: 14px; overflow-x: auto; }
+}

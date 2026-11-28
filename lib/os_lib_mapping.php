@@ -30,9 +30,9 @@ function os_getusermapping($ossec_handle)
 {
     $fp = NULL;
     $file = NULL;
-    $mapping_list;
+    $mapping_list = array();
 
-    $fp = fopen($ossec_handle{'dir'}."/queue/fts/fts-queue", "r");
+    $fp = fopen($ossec_handle['dir']."/queue/fts/fts-queue", "r");
     if($fp === FALSE)
     {
         return(NULL);
@@ -44,30 +44,21 @@ function os_getusermapping($ossec_handle)
     $preg_fts = "/^(\\S+)\\s+(\\S+)\\s+(\\S+.+)$/";
     
     
-    while(!feof($fp))
+    while(($buffer = fgets($fp, 1024)) !== false)
     {
-        $buffer = fgets($fp, 1024);
         $buffer = rtrim($buffer);
 
         foreach($fts_list as $fts)
         {
             if(strncmp($buffer, $fts, strlen($fts)) == 0)
             {
-                if(preg_match($preg_fts, $buffer, $regs) !== FALSE)
+                if(preg_match($preg_fts, $buffer, $regs) === 1)
                 {
-                    $ign = 0;
-                    foreach($ign_users as $ign)
-                    {
-                        if($regs[2] == $ign)
-                        {
-                            $ign = 1;
-                        }
-                    }
-                    if($ign == 0)
+                    if(!in_array($regs[2], $ign_users, true))
                     {
                         $location = NULL;
-                        $u_info{'proto'} = $regs[1];
-                        $u_info{'user'} = $regs[2];
+                        $u_info['proto'] = $regs[1];
+                        $u_info['user'] = $regs[2];
                         if(strchr($regs[3], ">") === FALSE)
                         {
                             $location = "ossec-server->".$regs[3];
@@ -76,7 +67,7 @@ function os_getusermapping($ossec_handle)
                         {
                             $location = $regs[3];
                         }
-                        $mapping_list{$location}[] = $u_info;
+                        $mapping_list[$location][] = $u_info;
                     }
                 }
                 break;

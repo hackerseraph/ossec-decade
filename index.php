@@ -6,6 +6,17 @@
  */
 ini_set('include_path', ini_get('include_path').':'.dirname(__FILE__).'/lib');
 
+foreach (array($_GET, $_POST) as $parameters) {
+    foreach ($parameters as $value) {
+        if (!is_string($value)) {
+            http_response_code(400);
+            exit('Invalid request.');
+        }
+    }
+}
+header('X-Content-Type-Options: nosniff');
+header('X-Frame-Options: DENY');
+header('Referrer-Policy: no-referrer');
 
 /* Getting user argument (page) */
 $USER_f = false;
@@ -29,6 +40,7 @@ else
 		<meta name="copyright" content="2006-2008 by Daniel B. Cid ossec.net" />
 		<meta name="keywords" content="ids, ossec, hids, free software" />
 		<meta name="description" content="OSSEC Web Interface" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
         <?php
         
         /* If we are in the main page, refresh the results every 90 seconds.*/

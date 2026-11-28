@@ -35,12 +35,9 @@ require_once 'Ossec/AlertList.php';
 //TODO: This can probably be a method of AlertList
 function __os_createresults($out_file, $alert_list)
 {
-    /* Opening output file */
-    $fp = fopen($out_file, "w");
-    if(!$fp) {
-        return(NULL);
+    if (file_put_contents($out_file, $alert_list->toHTML(), LOCK_EX) === false) {
+        throw new RuntimeException('Unable to write search results. Check the private cache directory.');
     }
-    fwrite( $fp, $alert_list->toHTML() );
 }
 
 /**
@@ -108,6 +105,10 @@ function __os_parsealert(&$fp, $curr_time,
                          $srcip_pattern, $user_pattern, 
                          $log_pattern, $log_regex, $rc_code_hash)
 {
+    $rc_code_hash = $rc_code_hash ?? array(
+        'location_pattern' => false, 'srcip_pattern' => false,
+        'user_pattern' => false, 'str_pattern' => true
+    );
     $evt_time = 0;
     $evt_id = 0;
     $evt_level = 0;
@@ -118,9 +119,11 @@ function __os_parsealert(&$fp, $curr_time,
     $evt_group = NULL;
     $evt_msg[0] = "";
     
-    while(!feof($fp)) 
+    while(($buffer = fgets($fp, 1024)) !== false)
     {
-        $buffer = fgets($fp, 1024);
+        $evt_srcip = NULL;
+        $evt_user = NULL;
+        $evt_msg = array();
         
         /* Getting event header */
         if(strncmp($buffer, "** Alert", 8) != 0)
@@ -194,17 +197,18 @@ function __os_parsealert(&$fp, $curr_time,
 
         /* Getting location */
         $buffer = fgets($fp, 1024);
+        if ($buffer === false) break;
         $evt_location = substr($buffer, 21);
         if($location_pattern)
         {
             if(strpos($evt_location, $location_pattern) === FALSE)
             {
-                if(!$rc_code_hash{'location_pattern'})
+                if(!$rc_code_hash['location_pattern'])
                     continue;
             }
             else
             {
-                if($rc_code_hash{'location_pattern'})
+                if($rc_code_hash['location_pattern'])
                     continue;
             }
         }
@@ -212,6 +216,7 @@ function __os_parsealert(&$fp, $curr_time,
 
         /* Getting rule, level and description */
         $buffer = fgets($fp, 1024);
+        if ($buffer === false) break;
         $token = strtok($buffer, " ");
         if($token === FALSE)
         {
@@ -240,6 +245,9 @@ function __os_parsealert(&$fp, $curr_time,
         /* Level */
         $token = strtok(" ");
         $token = strtok(" ");
+        if ($token === false) {
+            continue;
+        }
         $evt_level = $token;
         $evt_level = rtrim($evt_level, ")");
         if(is_numeric($evt_level) === FALSE)
@@ -264,6 +272,7 @@ function __os_parsealert(&$fp, $curr_time,
 
         /* srcip */
         $buffer = fgets($fp, 2048);
+        if ($buffer === false) break;
 
  if(substr($buffer, 0, 7) === "Src IP:")
 {
@@ -286,18 +295,19 @@ function __os_parsealert(&$fp, $curr_time,
         {
             if(strpos($evt_srcip,$srcip_pattern) === FALSE)
             {
-                if(!$rc_code_hash{'srcip_pattern'})
+                if(!$rc_code_hash['srcip_pattern'])
                     continue;
             }
             else
             {
-                if($rc_code_hash{'srcip_pattern'})
+                if($rc_code_hash['srcip_pattern'])
                     continue;
             }
         }
 
 //read line to buffer
 $buffer = fgets($fp, 2048);
+if ($buffer === false) $buffer = '';
 }
 
 if(substr($buffer, 0, 5) === "User:")
@@ -317,27 +327,29 @@ $buffer = rtrim($buffer);
             if(($evt_user == NULL) ||
                (strpos($evt_user, $user_pattern) === FALSE))
             {
-                if(!$rc_code_hash{'user_pattern'})
+                if(!$rc_code_hash['user_pattern'])
                     continue;
             }
             else
             {
-                if($rc_code_hash{'user_pattern'})
+                if($rc_code_hash['user_pattern'])
                     continue;
             }
         }
 //read line to buffer
 $buffer = fgets($fp, 2048);
+if ($buffer === false) $buffer = '';
 }
 
 // move on to message
+        if ($srcip_pattern !== NULL && $evt_srcip === NULL && !$rc_code_hash['srcip_pattern']) continue;
+        if ($user_pattern !== NULL && $evt_user === NULL && !$rc_code_hash['user_pattern']) continue;
 
         /* message */
 
 	$msg_id = 0;
-        $evt_msg[$msg_id] = NULL;
         $pattern_matched = 0;
-        while(strlen($buffer) > 3)
+        while($buffer !== false && strlen($buffer) > 3)
         {
             if($buffer == "\n")
             {
@@ -351,22 +363,19 @@ $buffer = fgets($fp, 2048);
             }
 
             $evt_msg[$msg_id] = rtrim($buffer);
-            $evt_msg[$msg_id] = preg_replace("/</", "&lt;", $evt_msg[$msg_id]);
-            $evt_msg[$msg_id] = preg_replace("/>/", "&gt;", $evt_msg[$msg_id]);
             $buffer = fgets($fp, 2048);
             $msg_id++;
-            $evt_msg[$msg_id] = NULL;
         }
 
         /* Searching by pattern */
         if($str_pattern != NULL && $pattern_matched == 0 && 
-           $rc_code_hash{'str_pattern'})
+           $rc_code_hash['str_pattern'])
         {
             $evt_srcip = NULL;
             $evt_user = NULL;
             continue;
         }
-        else if(!$rc_code_hash{'str_pattern'} && $pattern_matched == 1)
+        else if(!$rc_code_hash['str_pattern'] && $pattern_matched == 1)
         {
             $evt_srcip = NULL;
             $evt_user = NULL;
@@ -381,14 +390,7 @@ $buffer = fgets($fp, 2048);
         $alert->id = $evt_id;
         $alert->level = $evt_level;
 
-        // TODO: Why is this being done here? Can't we just use
-        // htmlspecialchars() before emitting this to the browser?
-        $evt_user = preg_replace("/</", "&lt;", $evt_user);
-        $evt_user = preg_replace("/>/", "&gt;", $evt_user);
         $alert->user = $evt_user;
-
-        $evt_srcip = preg_replace("/</", "&lt;", $evt_srcip);
-        $evt_srcip = preg_replace("/>/", "&gt;", $evt_srcip);
         $alert->srcip = $evt_srcip;
 
         $alert->description = $evt_description;
@@ -419,9 +421,9 @@ $buffer = fgets($fp, 2048);
  *             [pg] =&gt; 3
  *         )
  * 
- *     [1] =&gt; ./tmp/output-tmp.1-1000-758a29e2a3652e86d21e3850767fb97c471906e7557054.23854549.php
- *     [2] =&gt; ./tmp/output-tmp.2-1000-758a29e2a3652e86d21e3850767fb97c471906e7557054.23854549.php
- *     [3] =&gt; ./tmp/output-tmp.3-348-758a29e2a3652e86d21e3850767fb97c471906e7557054.23854549.php
+ *     [1] =&gt; /var/cache/ossec-wui/output-tmp.1-1000-SEARCHID.html
+ *     [2] =&gt; /var/cache/ossec-wui/output-tmp.2-1000-SEARCHID.html
+ *     [3] =&gt; /var/cache/ossec-wui/output-tmp.3-348-SEARCHID.html
  *     [4] =&gt; 
  * )
  * </pre>
@@ -493,6 +495,13 @@ function os_searchalerts($ossec_handle, $search_id,
                          $user_pattern,
                          $log_pattern)
 {
+    global $ossec_cache_dir;
+    if (!preg_match('/^[a-f0-9]{32}$/D', $search_id)) {
+        throw new InvalidArgumentException('Invalid search identifier.');
+    }
+    if (!is_dir($ossec_cache_dir) || !is_writable($ossec_cache_dir)) {
+        throw new RuntimeException('Search cache directory is unavailable or not writable.');
+    }
     $alert_list = new Ossec_AlertList( );
     
     $file_count = 0;
@@ -502,7 +511,7 @@ function os_searchalerts($ossec_handle, $search_id,
     $output_file[0] = array();
     $output_file[1] = array();
 
-    $curr_time = time(0);
+    $curr_time = time();
 
 
     /* Clearing arguments */
@@ -512,14 +521,14 @@ function os_searchalerts($ossec_handle, $search_id,
     }
 
     $group_regex = null;
-    if(strpos($group_pattern,"|") !== FALSE)
+    if($group_pattern !== NULL && strpos($group_pattern,"|") !== FALSE)
     {
         $group_regex = "/".$group_pattern."/";
         $group_pattern = NULL;
     }
 
     $log_regex = null;
-    if(strpos($log_pattern,"|") !== FALSE)
+    if($log_pattern !== NULL && strpos($log_pattern,"|") !== FALSE)
     {
         $log_regex = "/".$log_pattern."/";
         $log_pattern = NULL;
@@ -529,44 +538,44 @@ function os_searchalerts($ossec_handle, $search_id,
     if(($user_pattern != NULL) && ($user_pattern[0] == '!'))
     {
         $user_pattern = substr($user_pattern, 1);
-        $rc_code_hash{'user_pattern'} = TRUE;
+        $rc_code_hash['user_pattern'] = TRUE;
     }
     else
     {
-        $rc_code_hash{'user_pattern'} = FALSE;
+        $rc_code_hash['user_pattern'] = FALSE;
     }
 
     /* str */
     if(($str_pattern != NULL) && ($str_pattern[0] == '!'))
     {
         $str_pattern = substr($str_pattern, 1);
-        $rc_code_hash{'str_pattern'} = FALSE;
+        $rc_code_hash['str_pattern'] = FALSE;
     }
     else
     {
-        $rc_code_hash{'str_pattern'} = TRUE;
+        $rc_code_hash['str_pattern'] = TRUE;
     }
 
     /* srcip */
     if(($srcip_pattern != NULL) && ($srcip_pattern[0] == '!'))
     {
         $srcip_pattern = substr($srcip_pattern, 1);
-        $rc_code_hash{'srcip_pattern'} = TRUE;
+        $rc_code_hash['srcip_pattern'] = TRUE;
     }
     else
     {
-        $rc_code_hash{'srcip_pattern'} = FALSE;
+        $rc_code_hash['srcip_pattern'] = FALSE;
     }
     
     /* location */
     if(($location_pattern != NULL) && ($location_pattern[0] == '!'))
     {
         $location_pattern = substr($location_pattern, 1);
-        $rc_code_hash{'location_pattern'} = TRUE;
+        $rc_code_hash['location_pattern'] = TRUE;
     }
     else
     {
-        $rc_code_hash{'location_pattern'} = FALSE;
+        $rc_code_hash['location_pattern'] = FALSE;
     }
     
 
@@ -575,8 +584,7 @@ function os_searchalerts($ossec_handle, $search_id,
 
 
     /* Getting first file */
-    $init_loop = $init_time;
-    while($init_loop < $final_time + 86400)
+    foreach (os_day_starts($init_time, $final_time) as $init_loop)
     {
         $l_year_month = date('Y/M',$init_loop);
         $l_day = date('d',$init_loop);
@@ -584,8 +592,6 @@ function os_searchalerts($ossec_handle, $search_id,
         $file_list[$file_count] = "logs/alerts/".
                                   $l_year_month."/ossec-alerts-".$l_day.".log";
 
-        /* Adding one day */
-        $init_loop+=86400;
         $file_count++;
     }
     
@@ -598,7 +604,7 @@ function os_searchalerts($ossec_handle, $search_id,
         // compressed stream for reading and try again. If that also fails,
         // abort this log file and continue on to the next one.
 
-        $log_file = $ossec_handle{'dir'}.'/'.$file;
+        $log_file = $ossec_handle['dir'].'/'.$file;
         $fp = @fopen($log_file,'rb');
         if($fp === false) {
             $fp = @fopen("compress.zlib://$log_file.gz", 'rb');
@@ -608,21 +614,6 @@ function os_searchalerts($ossec_handle, $search_id,
         /* Reading all the entries */
         while(1)
         {
-            /* Dont get more than max count alerts per page */
-            if($alert_list->size( ) >= $max_count)
-            {
-                $output_file[$output_count] = "./tmp/output-tmp.".
-                                            $output_count."-".$alert_list->size( )."-".
-                                            $search_id.".php";
-                
-                __os_createresults($output_file[$output_count], $alert_list); 
-
-                $output_file[0]{$output_count} = $alert_list->size( ) -1;
-                $alert_list = new Ossec_AlertList( );
-                $output_count++;
-                $output_file[$output_count] = NULL;
-            }
-            
             $alert = __os_parsealert($fp, $curr_time, $init_time, 
                                      $final_time, $min_level,
                                      $rule_id, $location_pattern,
@@ -636,11 +627,21 @@ function os_searchalerts($ossec_handle, $search_id,
                 break;
             }
 
+            if($alert_list->size() >= $max_count)
+            {
+                $output_file[$output_count] = $ossec_cache_dir."/output-tmp.".
+                    $output_count."-".$alert_list->size()."-".$search_id.".html";
+                __os_createresults($output_file[$output_count], $alert_list);
+                $output_file[0][$output_count] = $alert_list->size();
+                $alert_list = new Ossec_AlertList();
+                $output_count++;
+            }
+
             if(! array_key_exists( 'count', $output_file[0] ) ) {
                 $output_file[0]['count'] = 0;
             }
 
-            $output_file[0]{'count'}++;
+            $output_file[0]['count']++;
 
             /* Adding alert */
             $alert_list->addAlert( $alert );
@@ -653,17 +654,13 @@ function os_searchalerts($ossec_handle, $search_id,
     }
 
 
-    /* Creating last entry */
-    $output_file[$output_count] = "./tmp/output-tmp.".
-                                  $output_count."-".$alert_list->size( )."-".
-                                  $search_id.".php";
-    
-    $output_file[0]{$output_count} = $alert_list->size( ) -1;
-    $output_file[$output_count +1] = NULL;
-
-     __os_createresults($output_file[$output_count], $alert_list);                                  
-
-    $output_file[0]{'pg'} = $output_count;
+    if ($alert_list->size() > 0) {
+        $output_file[$output_count] = $ossec_cache_dir."/output-tmp.".
+            $output_count."-".$alert_list->size()."-".$search_id.".html";
+        $output_file[0][$output_count] = $alert_list->size();
+        __os_createresults($output_file[$output_count], $alert_list);
+        $output_file[0]['pg'] = $output_count;
+    }
     return($output_file);
 }
 
@@ -678,18 +675,23 @@ function os_searchalerts($ossec_handle, $search_id,
  */
 function os_cleanstored($search_id = null)
 {
+    global $ossec_cache_dir;
+    if (!is_dir($ossec_cache_dir)) return;
     if($search_id != NULL)
     {
-        foreach (glob("./tmp/output-tmp.*-*-".$search_id.".php") as $filename)
+        if (!preg_match('/^[a-f0-9]{32}$/D', $search_id)) {
+            throw new InvalidArgumentException('Invalid search identifier.');
+        }
+        foreach (glob($ossec_cache_dir."/output-tmp.*-*-".$search_id.".html") as $filename)
         {
             unlink($filename);
         }
     }
     else
     {
-        foreach (glob("./tmp/*.php") as $filename)
+        foreach (glob($ossec_cache_dir."/output-tmp.*.html") as $filename)
         {
-            if(filemtime($filename) < (time(0) - 1800))
+            if(filemtime($filename) < (time() - 1800))
             {
                 unlink($filename);
             }
@@ -718,9 +720,9 @@ function os_cleanstored($search_id = null)
  *             [pg] =&gt; 3
  *         )
  * 
- *     [1] =&gt; ./tmp/output-tmp.1-1000-758a29e2a3652e86d21e3850767fb97c471906e7557054.23854549.php
- *     [2] =&gt; ./tmp/output-tmp.2-1000-758a29e2a3652e86d21e3850767fb97c471906e7557054.23854549.php
- *     [3] =&gt; ./tmp/output-tmp.3-348-758a29e2a3652e86d21e3850767fb97c471906e7557054.23854549.php
+ *     [1] =&gt; /var/cache/ossec-wui/output-tmp.1-1000-SEARCHID.html
+ *     [2] =&gt; /var/cache/ossec-wui/output-tmp.2-1000-SEARCHID.html
+ *     [3] =&gt; /var/cache/ossec-wui/output-tmp.3-348-SEARCHID.html
  *     [4] =&gt; 
  * )
  * </pre>
@@ -735,7 +737,11 @@ function os_cleanstored($search_id = null)
 // TODO: $ossec_handle is not used here, remove it.
 function os_getstoredalerts($ossec_handle, $search_id)
 {
-    $output_file[0] = NULL;
+    global $ossec_cache_dir;
+    if (!is_string($search_id) || !preg_match('/^[a-f0-9]{32}$/D', $search_id)) {
+        return NULL;
+    }
+    $output_file[0] = array('count' => 0);
     $output_file[1] = NULL;
     $output_count = 1;
 
@@ -744,14 +750,14 @@ function os_getstoredalerts($ossec_handle, $search_id)
     os_cleanstored(NULL);
     
     
-    $filepattern = "/^\.\/tmp\/output-tmp\.(\d{1,3})-(\d{1,6})-[a-z0-9]+\.php$/";
+    $filepattern = "/^output-tmp\.(\d{1,3})-(\d{1,6})-[a-f0-9]{32}\.html$/D";
     
-    foreach (glob("./tmp/output-tmp.*-*-".$search_id.".php") as $filename) 
+    foreach (glob($ossec_cache_dir."/output-tmp.*-*-".$search_id.".html") as $filename)
     {
-        if(preg_match($filepattern, $filename, $regs))
+        if(preg_match($filepattern, basename($filename), $regs))
         {
-            $page_n = $regs[1];
-            $alert_count = $regs[2] -1;
+            $page_n = (int)$regs[1];
+            $alert_count = (int)$regs[2];
         }
         else
         {
@@ -761,16 +767,15 @@ function os_getstoredalerts($ossec_handle, $search_id)
         if($page_n >= 1 && $page_n < 512)
         {
             $output_file[$page_n] = $filename;
-            $output_file[0]{$page_n} = $alert_count;
+            $output_file[0][$page_n] = $alert_count;
         
-            $output_file[$page_n +1] = NULL;
-            $output_file[0]{'count'} += $alert_count;
+            $output_file[0]['count'] += $alert_count;
             
             $output_count++;
         }
     }
 
-    $output_file[0]{'pg'} = $output_count -1;
+    $output_file[0]['pg'] = $output_count -1;
 
     return($output_file);
 }
@@ -819,27 +824,27 @@ function os_getalerts($ossec_handle, $init_time, $final_time, $max_count)
 {
     $file = NULL;
     $alert_list = new Ossec_AlertList( );
-    $curr_time = time(0);
+    $curr_time = time();
     
     
     /* Checking if agent_dir is set */
-    if(!isset($ossec_handle{'dir'})||($ossec_handle{'dir'}==NULL))
+    if(!isset($ossec_handle['dir'])||($ossec_handle['dir']==NULL))
     {
-        $ossec_handle{'error'} = "Unable to open ossec dir: ".
-                                  $ossec_handle{'dir'};
+        $ossec_handle['error'] = "Unable to open ossec dir: ".
+                                  $ossec_handle['dir'];
         return(NULL);
     }
 
 
     /* Getting log dir */
-    $log_file = $ossec_handle{'dir'}.'/logs/alerts/alerts.log';
+    $log_file = $ossec_handle['dir'].'/logs/alerts/alerts.log';
     
 
     /* Opening alert file */
     $fp = fopen($log_file, 'r');
     if($fp === false)
     {
-        $ossec_handle{'error'} = "Unable to open log file: ".$log_file;
+        $ossec_handle['error'] = "Unable to open log file: ".$log_file;
         return(NULL);
     }
 

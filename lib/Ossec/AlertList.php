@@ -44,7 +44,7 @@ class Ossec_AlertList {
     var $_srcip_histogram = null;
     var $_level_histogram = null;
 
-    function Ossec_AlertList( ) {
+    function __construct( ) {
         $this->_id_histogram    = new Ossec_Histogram();
         $this->_level_histogram = new Ossec_Histogram();
         $this->_srcip_histogram = new Ossec_Histogram();
@@ -86,7 +86,7 @@ class Ossec_AlertList {
     }
 
     function earliest() {
-        return $this->_alerts[0];
+        return $this->_earliest;
     }
 
     function latest() {
@@ -217,14 +217,15 @@ class Ossec_AlertList {
                 <a href="#" title="<?php echo $title ?>" class="black bigg" style="font-weight:bold;"><?php echo $title ?></a>
                 <div class="asmall details" style="display:none">
                     <?php foreach($tally as $id => $count): ?>
-                        <div id="showing_<?php echo $key ?>_<?php echo $id ?>" class="asmall">
-                            Showing <?php echo $count ?> alert(s) from <b><?php echo $key ?> <?php echo $id ?></b>
-                            <a href="#" class="asmall hide <?php echo $key ?>_<?php echo $id ?>" title="Hide this <?php echo $key ?>">(hide)</a>
-                            <a href="#" class="asmall only <?php echo $key ?>_<?php echo $id ?>" title="Show only this <?php echo $key ?>">(show only)</a>
+                        <?php $token = os_alert_key($id); ?>
+                        <div id="showing_<?php echo $key ?>_<?php echo $token ?>" class="asmall">
+                            Showing <?php echo $count ?> alert(s) from <b><?php echo $key ?> <?php echo os_html($id) ?></b>
+                            <a href="#" class="asmall hide <?php echo $key ?>_<?php echo $token ?>" title="Hide this <?php echo $key ?>">(hide)</a>
+                            <a href="#" class="asmall only <?php echo $key ?>_<?php echo $token ?>" title="Show only this <?php echo $key ?>">(show only)</a>
                         </div>
-                        <div id="hiding_<?php echo $key ?>_<?php echo $id ?>" class="asmall" style="display:none;">
-                            Hiding <?php echo $count ?> alert(s) from <b><?php echo $key ?> <?php echo $id ?></b>
-                            <a href="#" class="asmall show <?php echo $key ?>_<?php echo $id ?>" title="Hiding <?php echo $key ?>">(show)</a>
+                        <div id="hiding_<?php echo $key ?>_<?php echo $token ?>" class="asmall" style="display:none;">
+                            Hiding <?php echo $count ?> alert(s) from <b><?php echo $key ?> <?php echo os_html($id) ?></b>
+                            <a href="#" class="asmall show <?php echo $key ?>_<?php echo $token ?>" title="Hiding <?php echo $key ?>">(show)</a>
                         </div>
                     <?php endforeach; ?>
                     <a href="#" class="asmall clear <?php echo $key ?>" title="Clear <?php echo $description ?> restrictions">Clear <?php echo $key ?> restrictions</a>

@@ -61,9 +61,8 @@ function __os_parsefw(&$fp, $file_month, $curr_time,
                  "([^>]+>\S+) (\w+) (\w+) ([a-zA-Z0-9\._-]+):".
                  "([a-zA-Z0-9_-]+)->([a-zA-Z0-9\._-]+):([a-zA-Z0-9_-]+)$/";
                    
-    while(!feof($fp)) 
+    while(($buffer = fgets($fp, 2048)) !== false)
     {
-        $buffer = fgets($fp, 2048);
         $buffer = rtrim($buffer);
        
         if(preg_match($fwpattern, $buffer, $regs))
@@ -95,18 +94,34 @@ function __os_parsefw(&$fp, $file_month, $curr_time,
             return(NULL);
         }
 
+        foreach (array(
+            array($protocol_pattern, $evt_protocol),
+            array($srcip_pattern, $evt_srcip),
+            array($dstip_pattern, $evt_dstip),
+            array($action_pattern, $evt_action),
+            array($location_pattern, $evt_location)
+        ) as $filter) {
+            if ($filter[0] !== NULL && $filter[0] !== '' &&
+                stripos((string)$filter[1], (string)$filter[0]) === false) {
+                continue 2;
+            }
+        }
+        if (($srcport_pattern !== NULL && (string)$srcport_pattern !== $evt_srcport) ||
+            ($dstport_pattern !== NULL && (string)$dstport_pattern !== $evt_dstport)) {
+            continue;
+        }
 
         
         /* If we reach here, we got the event */
-        $alert_struct{'time'} = $evt_time;
-        $alert_struct{'location'} = $evt_location;
-        $alert_struct{'action'} = $evt_action;
-        $alert_struct{'msg'} = $buffer;
-        $alert_struct{'srcip'} = $evt_srcip;
-        $alert_struct{'dstip'} = $evt_dstip;
-        $alert_struct{'srcport'} = $evt_srcport;
-        $alert_struct{'dstport'} = $evt_dstport;
-        $alert_struct{'protocol'} = $evt_protocol;
+        $alert_struct['time'] = $evt_time;
+        $alert_struct['location'] = $evt_location;
+        $alert_struct['action'] = $evt_action;
+        $alert_struct['msg'] = $buffer;
+        $alert_struct['srcip'] = $evt_srcip;
+        $alert_struct['dstip'] = $evt_dstip;
+        $alert_struct['srcport'] = $evt_srcport;
+        $alert_struct['dstport'] = $evt_dstport;
+        $alert_struct['protocol'] = $evt_protocol;
 
         return($alert_struct);
     }
@@ -143,7 +158,7 @@ function os_searchfw($ossec_handle, $search_id,
     $file_list[0] = NULL;
     $file_count = 0;
 
-    $curr_time = time(0);
+    $curr_time = time();
 
 
     /* Saved values for java script optmization */
@@ -154,32 +169,30 @@ function os_searchfw($ossec_handle, $search_id,
 
 
     /* Getting first file */
-    $init_loop = $init_time;
-    while($init_loop <= $final_time)
+    foreach (os_day_starts($init_time, $final_time) as $init_loop)
     {
         $l_year_month = date('Y/M',$init_loop);
         $l_day = date('d',$init_loop);
         $l_month = date('n', $init_loop);
         
-        $file_list[$file_count] = "logs/firewall/".
+        $file_list[$file_count] = array("logs/firewall/".
                                   $l_year_month."/ossec-firewall-".
-                                  $l_day.".log";
+                                  $l_day.".log", $l_month);
 
-        /* Adding one day */
-        $init_loop+=86400;
         $file_count++;
     }
     
     
     /* Getting each file */
-    foreach($file_list as $file)
+    foreach($file_list as $entry)
     {
+        list($file, $file_month) = $entry;
 
         // If the file does not exist, it must be gzipped so switch to a
         // compressed stream for reading and try again. If that also fails,
         // abort this log file and continue on to the next one.
 
-        $log_file = $ossec_handle{'dir'}.'/'.$file;
+        $log_file = $ossec_handle['dir'].'/'.$file;
         $fp = @fopen($log_file,'rb');
         if($fp === false) {
             $fp = @fopen("compress.zlib://$log_file.gz", 'rb');
@@ -194,7 +207,7 @@ function os_searchfw($ossec_handle, $search_id,
                 break;
             }
             
-            $alert_hash = __os_parsefw($fp, $l_month, $curr_time, $init_time, 
+            $alert_hash = __os_parsefw($fp, $file_month, $curr_time, $init_time,
                                        $final_time, $protocol_pattern,
                                        $srcip_pattern, $dstip_pattern,
                                        $srcport_pattern, $dstport_pattern,
@@ -207,49 +220,49 @@ function os_searchfw($ossec_handle, $search_id,
             /* Adding information about alert */
 
             /* Optmizing based on the dstip */
-            if($s_dstip != $alert_hash{'dstip'})
+            if($s_dstip != $alert_hash['dstip'])
             {
-                if(!isset($alert_list[0]{'dstips'}{$alert_hash{'dstip'}}))
+                if(!isset($alert_list[0]['dstips'][$alert_hash['dstip']]))
                 {
-                    $alert_list[0]{'dstips'}{$alert_hash{'dstip'}} = 1;
+                    $alert_list[0]['dstips'][$alert_hash['dstip']] = 1;
                 }
                 else
                 {
-                    $alert_list[0]{'dstips'}{$alert_hash{'dstip'}}++;
+                    $alert_list[0]['dstips'][$alert_hash['dstip']]++;
                 }
-                $s_dstip = $alert_hash{'dstip'};
+                $s_dstip = $alert_hash['dstip'];
                 $s_srcip = "-1";
 
                 if($alert_count > 1)
                 {
-                    $alert_list[$alert_count -1]{'dstip_count'} =
-                        $alert_list[0]{'dstips'}
-                        {$alert_list[$alert_count -1]{'dstip'}};
+                    $alert_list[$alert_count -1]['dstip_count'] =
+                        $alert_list[0]['dstips']
+                        [$alert_list[$alert_count -1]['dstip']];
                 }
             }
-            $alert_list[0]{'dstips_total'}{$alert_hash{'dstip'}}++;
+            $alert_list[0]['dstips_total'][$alert_hash['dstip']] = ($alert_list[0]['dstips_total'][$alert_hash['dstip']] ?? 0) + 1;
 
             /* Optmizing based on srcip */
-            if($s_srcip != $alert_hash{'srcip'})
+            if($s_srcip != $alert_hash['srcip'])
             {
                 if($alert_count > 1)
                 {
-                    $alert_list[$alert_count -1]{'srcip_count'} =
-                        $alert_list[0]{'srcips'}
-                        {$alert_list[$alert_count -1]{'srcip'}};
+                    $alert_list[$alert_count -1]['srcip_count'] =
+                        $alert_list[0]['srcips']
+                        [$alert_list[$alert_count -1]['srcip']];
                 }
                 
-                if(!isset($alert_list[0]{'srcips'}{$alert_hash{'srcip'}}))
+                if(!isset($alert_list[0]['srcips'][$alert_hash['srcip']]))
                 {
-                    $alert_list[0]{'srcips'}{$alert_hash{'srcip'}} = 1;
+                    $alert_list[0]['srcips'][$alert_hash['srcip']] = 1;
                 }
                 else
                 {
-                    $alert_list[0]{'srcips'}{$alert_hash{'srcip'}}++;
+                    $alert_list[0]['srcips'][$alert_hash['srcip']]++;
                 }
-                $s_srcip = $alert_hash{'srcip'};
+                $s_srcip = $alert_hash['srcip'];
             }
-            $alert_list[0]{'srcips_total'}{$alert_hash{'srcip'}}++;    
+            $alert_list[0]['srcips_total'][$alert_hash['srcip']] = ($alert_list[0]['srcips_total'][$alert_hash['srcip']] ?? 0) + 1;
             
             $alert_list[$alert_count] = $alert_hash;
             $alert_count++;
@@ -263,13 +276,13 @@ function os_searchfw($ossec_handle, $search_id,
     /* Checking if last entry needs to be marked */
     if($alert_list != NULL)
     {
-        $alert_list[$alert_count -1]{'dstip_count'} =
-            $alert_list[0]{'dstips'}
-            {$alert_list[$alert_count -1]{'dstip'}};
+        $alert_list[$alert_count -1]['dstip_count'] =
+            $alert_list[0]['dstips']
+            [$alert_list[$alert_count -1]['dstip']];
 
-        $alert_list[$alert_count -1]{'srcip_count'} =    
-            $alert_list[0]{'srcips'}
-            {$alert_list[$alert_count -1]{'srcip'}};
+        $alert_list[$alert_count -1]['srcip_count'] =
+            $alert_list[0]['srcips']
+            [$alert_list[$alert_count -1]['srcip']];
     }
     return($alert_list);
 }

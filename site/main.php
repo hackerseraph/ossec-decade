@@ -59,12 +59,15 @@ $agent_count = 0;
 /* Looping all agents */
 foreach ($agent_list as $agent) 
 {
+    $agent['name'] = os_html($agent['name']);
+    $agent['ip'] = os_html($agent['ip']);
+    $agent['os'] = os_html($agent['os']);
     $atitle = "";
     $aclass = "";
     $amsg = "";
 
     /* If agent is connected */
-    if($agent{'connected'})
+    if($agent['connected'])
     {
         $atitle = "Agent active";
         $aclass = 'class="bluez"';
@@ -80,22 +83,22 @@ foreach ($agent_list as $agent)
         <span id="toggleagt'.$agent_count.'">
         <a  href="#" '.$aclass.' title="'.$atitle.'" 
         onclick="ShowSection(\'agt'.$agent_count.'\');return false;">+'.
-        $agent{'name'}." (".$agent{'ip'}.')'.$amsg.'</a><br /> 
+        $agent['name']." (".$agent['ip'].')'.$amsg.'</a><br />
         </span>
 
         <div id="contentagt'.$agent_count.'" style="display: none">
 
         <a  href="#" '.$aclass.' title="'.$atitle.'" 
         onclick="HideSection(\'agt'.
-        $agent_count.'\');return false;">-'.$agent{'name'}.
-        " (".$agent{'ip'}.')'.$amsg.'</a>
+        $agent_count.'\');return false;">-'.$agent['name'].
+        " (".$agent['ip'].')'.$amsg.'</a>
         <br />
         <div class="smaller">
-        &nbsp;&nbsp;<b>Name:</b> '.$agent{'name'}.'<br />
-        &nbsp;&nbsp;<b>IP:</b> '.$agent{'ip'}.'<br />
+        &nbsp;&nbsp;<b>Name:</b> '.$agent['name'].'<br />
+        &nbsp;&nbsp;<b>IP:</b> '.$agent['ip'].'<br />
         &nbsp;&nbsp;<b>Last keep alive:</b> '.
-        date('Y M d H:i:s', $agent{'change_time'}).'<br />
-        &nbsp;&nbsp;<b>OS:</b> '.$agent{'os'}.'<br />
+        date('Y M d H:i:s', $agent['change_time']).'<br />
+        &nbsp;&nbsp;<b>OS:</b> '.$agent['os'].'<br />
         </div>
         </div>
         ';
@@ -108,8 +111,7 @@ echo '</td>';
 
 /* Last modified files */
 echo "<td valign='top' width='55%'><h2>Latest modified files: </h2><br />\n\n";
-$syscheck_list = os_getsyscheck($ossec_handle);
-if(($syscheck_list == NULL) || ($syscheck_list{'global_list'} == NULL))
+if(empty($syscheck_list['global_list']['files']))
 {
     echo '<ul class="ulsmall bluez">
         No integrity checking information available.<br />
@@ -119,13 +121,15 @@ if(($syscheck_list == NULL) || ($syscheck_list{'global_list'} == NULL))
 }
 else
 {
-   if(isset($syscheck_list{'global_list'}) && 
-      isset($syscheck_list{'global_list'}{'files'}))
+   if(isset($syscheck_list['global_list']) &&
+      isset($syscheck_list['global_list']['files']))
    {
        $sk_count = 0;
        
-       foreach($syscheck_list{'global_list'}{'files'} as $syscheck)
+       foreach($syscheck_list['global_list']['files'] as $syscheck)
        {
+           $syscheck[1] = os_html($syscheck[1]);
+           $syscheck[2] = os_html($syscheck[2]);
            $sk_count++;
            if($sk_count > ($agent_count +4))
            {

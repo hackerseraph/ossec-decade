@@ -1,16 +1,9 @@
-# AuthUserFile $PWD/.htpasswd
 AuthName "Restricted Access"
-Require valid-user
 AuthType Basic
+Require valid-user
 
-<Files *.sh>
-  deny from all
-</Files>
+RedirectMatch 404 "(?i)(^|/)(\.git|site|lib|tests)(/|$)"
 
-<Files ossec_conf.php>
-  deny from all
-</Files>
-
-<Files .*>
-  deny from all
-</Files>
+<FilesMatch "(^\.|\.sh$|^ossec_conf\.php$)">
+    Require all denied
+</FilesMatch>

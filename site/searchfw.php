@@ -30,7 +30,7 @@ if($ossec_handle == NULL)
 
 
 /* Initializing some variables */
-$u_final_time = time(0);
+$u_final_time = time();
 $u_init_time = $u_final_time - $ossec_search_time;
 $u_srcport = "";
 $u_dstport = "";
@@ -46,6 +46,8 @@ $USER_dstport = NULL;
 $USER_action = NULL;
 $USER_location = NULL;
 $USER_protocol = NULL;
+$strpattern = "/^[0-9a-zA-Z.: _|^!\\-]{1,128}$/";
+$intpattern = "/^[0-9]{1,8}$/";
 
 
 /* Reading user input -- being very careful parsing it */
@@ -68,24 +70,24 @@ if(isset($_POST['finaldate']))
 }
 
 /* Getting ports */
-if(isset($_POST['srcport']))
+if(isset($_POST['srcportpattern']))
 {             
-    if((is_numeric($_POST['srcport'])) && 
-        ($_POST['srcport'] >= 0) &&
-        ($_POST['srcport'] < 65536))
+    if((preg_match('/^[0-9]+$/D', $_POST['srcportpattern'])) &&
+        ($_POST['srcportpattern'] >= 0) &&
+        ($_POST['srcportpattern'] < 65536))
     {
-        $USER_srcport = $_POST['srcport'];
+        $USER_srcport = $_POST['srcportpattern'];
         $u_srcport = $USER_srcport;
     }
 }
 
-if(isset($_POST['dstport']))
+if(isset($_POST['dstportpattern']))
 {             
-    if((is_numeric($_POST['dstport'])) && 
-        ($_POST['dstport'] >= 0) &&
-        ($_POST['dstport'] < 65536))
+    if((preg_match('/^[0-9]+$/D', $_POST['dstportpattern'])) &&
+        ($_POST['dstportpattern'] >= 0) &&
+        ($_POST['dstportpattern'] < 65536))
     {
-        $USER_dstport = $_POST['dstport'];
+        $USER_dstport = $_POST['dstportpattern'];
         $u_dstport = $USER_dstport;
     }
 }
@@ -124,11 +126,11 @@ if(isset($_POST['dstippattern']))
 }
 
 /* User pattern */
-if(isset($_POST['action']))
+if(isset($_POST['actionpattern']))
 {
-   if(preg_match($strpattern, $_POST['action']) == true)
+   if(preg_match($strpattern, $_POST['actionpattern']) == true)
    {
-       $USER_action = $_POST['action'];
+       $USER_action = $_POST['actionpattern'];
        $u_action = $USER_action;
    }
 }
@@ -253,6 +255,23 @@ if(!isset($USER_init) || !isset($USER_final))
     echo "<b>No search performed.</b><br />\n";
     return(1);
 }
+if ($USER_init > $USER_final || $USER_final - $USER_init > 366 * 86400) {
+    echo '<b class="red">Choose a valid date range of at most 366 days.</b>';
+    return;
+}
+
+function search_pavailable($groups, $totals, $type, $label, $heading)
+{
+    echo '<tr><td><strong>'.os_html($heading).'</strong><br />';
+    foreach ($groups as $ip => $count) {
+        $id = $type.$ip;
+        $safeId = os_html($id);
+        $text = os_html($label.': '.$ip.' ('.$totals[$ip].')');
+        echo '<span id="toggle'.$safeId.'" style="display:none"><a href="#" onclick="ShowLevelSection(\''.$safeId.'\', '.$count.');return false;">Show '.$text.'</a><br /></span>';
+        echo '<span id="ct'.$safeId.'"><a href="#" onclick="HideLevelSection(\''.$safeId.'\', '.$count.');return false;">Hide '.$text.'</a><br /></span>';
+    }
+    echo '</td></tr>';
+}
 
 /* Search id not used */
 $search_id = NULL;
@@ -271,17 +290,17 @@ if($alert_list == NULL)
 }
 else
 {
-    echo "<b>Total entries found: </b>".sizeof($alert_list)."<br /><br />";
+    echo "<b>Total entries found: </b>".(count($alert_list) - 1)."<br /><br />";
 
     /* Printing all available dstips  */
     echo '<table width="100%">';
-    search_pavailable($alert_list[0]{'dstips'}, 
-                      $alert_list[0]{'dstips_total'}, 
+    search_pavailable($alert_list[0]['dstips'],
+                      $alert_list[0]['dstips_total'],
                       "dstip", "Destination IP", "Dst IP breakdown");
     
     /* Printing all available srcips */
-    search_pavailable($alert_list[0]{'srcips'}, 
-                      $alert_list[0]{'srcips_total'}, 
+    search_pavailable($alert_list[0]['srcips'],
+                      $alert_list[0]['srcips_total'],
                       "srcip", "Source IP", "Src IP breakdown");
 
 
@@ -290,7 +309,7 @@ else
 
 
 /* Printing all rules */
-$evt_count = sizeof($alert_list) -1;
+$evt_count = $alert_list === NULL ? 0 : count($alert_list) - 1;
 if($evt_count >= ($ossec_max_alerts_per_page -3))
 {
     echo '
@@ -313,10 +332,10 @@ echo '<h2>Alert list</h2>';
 while($evt_count > 0)
 {
     $alert = $alert_list[$evt_count];
-    $al_date = date('Y M d H:i:s', $alert{'time'});
+    $al_date = date('Y M d H:i:s', $alert['time']);
     
     /* Printing dstip block */
-    if(isset($alert{'dstip_count'}))
+    if(isset($alert['dstip_count']))
     {
         if($dstip_div == 1)
         {
@@ -328,13 +347,13 @@ while($evt_count > 0)
         {
             $dstip_div = 1;
         }
-        echo '<div id="ctdstip'.$alert{'dstip'}.'-'.$alert{'dstip_count'}.'" 
+        echo '<div id="ctdstip'.$alert['dstip'].'-'.$alert['dstip_count'].'"
             style="display: block">';
     }
     
 
     /* Printing srcip block */
-    if(isset($alert{'srcip_count'}))
+    if(isset($alert['srcip_count']))
     {
         if($srcip_div == 1)
         {
@@ -345,17 +364,17 @@ while($evt_count > 0)
             $srcip_div = 1;
         }
 
-        echo '<div id=\'ctsrcip'.$alert{'srcip'}.'-'.$alert{'srcip_count'}.'\'
+        echo '<div id=\'ctsrcip'.$alert['srcip'].'-'.$alert['srcip_count'].'\'
             style="display: block">';
     }
 
     echo "<div class=\"alert\"><b>".$al_date
-        .'</b> Firewall <strong>'.$alert{'action'}."</strong>\n<br />";
-    echo "<b>Location: </b>".$alert{'location'};    
+        .'</b> Firewall <strong>'.$alert['action']."</strong>\n<br />";
+    echo "<b>Location: </b>".os_html($alert['location']);
     echo
         '</div><div class="msg">'."\n";
 
-    echo $alert{'msg'}."<br />\n";     
+    echo os_html($alert['msg'])."<br />\n";
     echo "<br /></div>\n";
     $evt_count--;
 }

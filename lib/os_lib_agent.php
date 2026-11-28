@@ -44,7 +44,7 @@ function __os_getagentos($agent_file)
     }
     
     $buffer = fgets($fp, 1024);
-    $buffer = rtrim($buffer);
+    $buffer = $buffer === false ? "No system info available" : rtrim($buffer);
     
     fclose($fp);
 
@@ -76,22 +76,22 @@ function os_getagents($ossec_handle)
     $agent_count = 0;
 
     /* Checking if agent_dir is set */
-    if(!isset($ossec_handle{'agent_dir'})||($ossec_handle{'agent_dir'}==NULL))
+    if(!isset($ossec_handle['agent_dir'])||($ossec_handle['agent_dir']==NULL))
     {
-        $ossec_handle{'error'} = "Unable to open agent dir: ".
-                                  $ossec_handle{'agent_dir'};
+        $ossec_handle['error'] = "Unable to open agent dir: ".
+                                  $ossec_handle['agent_dir'];
         return(NULL);
     }
 
-    $agent_list[$agent_count]{'change_time'} = time();;
-    $agent_list[$agent_count]{'name'} = "ossec-server";
-    $agent_list[$agent_count]{'ip'} = "127.0.0.1";
-    $agent_list[$agent_count]{'os'} = `uname -a`;
-    $agent_list[$agent_count]{'connected'} = 1;
+    $agent_list[$agent_count]['change_time'] = time();;
+    $agent_list[$agent_count]['name'] = "ossec-server";
+    $agent_list[$agent_count]['ip'] = "127.0.0.1";
+    $agent_list[$agent_count]['os'] = php_uname();
+    $agent_list[$agent_count]['connected'] = 1;
     $agent_count++;
     
     /* Getting all agent files */
-    if(@$dh = opendir($ossec_handle{'agent_dir'}))
+    if(@$dh = opendir($ossec_handle['agent_dir']))
     {
         while(($file = readdir($dh)) !== false)
         {
@@ -134,7 +134,7 @@ function os_getagents($ossec_handle)
                 continue;
             }
 
-            $fmtime = filemtime($ossec_handle{'agent_dir'}.'/'.$file);
+            $fmtime = filemtime($ossec_handle['agent_dir'].'/'.$file);
             
             /* If false, file does not exist */
             if($fmtime == FALSE)
@@ -142,18 +142,18 @@ function os_getagents($ossec_handle)
                 continue;
             }
             
-            $agent_list[$agent_count]{'change_time'} = $fmtime;
-            $agent_list[$agent_count]{'name'} = $name;
-            $agent_list[$agent_count]{'ip'} = $ip;
-            $agent_list[$agent_count]{'os'} = 
-                        __os_getagentos($ossec_handle{'agent_dir'}.'/'.$file);
-            if((time(0) - $fmtime) < $ossec_handle{'notify_time'})
+            $agent_list[$agent_count]['change_time'] = $fmtime;
+            $agent_list[$agent_count]['name'] = $name;
+            $agent_list[$agent_count]['ip'] = $ip;
+            $agent_list[$agent_count]['os'] =
+                        __os_getagentos($ossec_handle['agent_dir'].'/'.$file);
+            if((time() - $fmtime) < $ossec_handle['notify_time'])
             {
-                $agent_list[$agent_count]{'connected'} = 1;
+                $agent_list[$agent_count]['connected'] = 1;
             }
             else
             {
-                $agent_list[$agent_count]{'connected'} = 0;
+                $agent_list[$agent_count]['connected'] = 0;
             }
             $agent_count++;
         }
@@ -161,8 +161,8 @@ function os_getagents($ossec_handle)
         return($agent_list);
     }
 
-    $ossec_handle{'error'} = "Unable to open agent dir: ".
-                             $ossec_handle{'agent_dir'};
+    $ossec_handle['error'] = "Unable to open agent dir: ".
+                             $ossec_handle['agent_dir'];
     return(NULL);
 }
 

@@ -29,7 +29,7 @@ if($ossec_handle == NULL)
 
 
 /* Current date values */
-$curr_time = time(0);
+$curr_time = time();
 $curr_day = date('d',$curr_time);
 $curr_month = date('m', $curr_time);
 $curr_year = date('Y', $curr_time);
@@ -38,7 +38,7 @@ $curr_year = date('Y', $curr_time);
 /* Getting user values */
 if(isset($_POST['day']))
 {
-    if(is_numeric($_POST['day']))
+    if(preg_match('/^[0-9]+$/D', $_POST['day']))
     {
         if(($_POST['day'] >= 0) && ($_POST['day'] <= 31))
         {
@@ -48,7 +48,7 @@ if(isset($_POST['day']))
 }
 if(isset($_POST['month']))
 {
-    if(is_numeric($_POST['month']))
+    if(preg_match('/^[0-9]+$/D', $_POST['month']))
     {
         if(($_POST['month'] > 0) && ($_POST['month'] <= 12))
         {
@@ -58,7 +58,7 @@ if(isset($_POST['month']))
 }
 if(isset($_POST['year']))
 {
-    if(is_numeric($_POST['year']))
+    if(preg_match('/^[0-9]+$/D', $_POST['year']))
     {
         if(($_POST['year'] >= 1) && ($_POST['year'] <= 3000))
         {
@@ -171,13 +171,13 @@ $l_year_month = date('Y/M', $init_time);
 $stats_list = os_getstats($ossec_handle, $init_time, $final_time);
 
 $daily_stats = array();
-if(isset($stats_list{$l_year_month}{$USER_day}))
+if(isset($stats_list[$l_year_month][$USER_day]))
 {
-    $daily_stats = $stats_list{$l_year_month}{$USER_day};
-    $all_stats = $stats_list{$l_year_month};
+    $daily_stats = $stats_list[$l_year_month][$USER_day];
+    $all_stats = $stats_list[$l_year_month];
 }
 
-if(!isset($daily_stats{'total'}))
+if(!isset($daily_stats['total']))
 {
     echo '<br />
         <b class="red">No stats available.</b>';
@@ -200,13 +200,13 @@ else
          "/".$USER_day."</b> </h2><br /><br />\n\n";
 }
 
-echo '<b>Total</b>: '.number_format($daily_stats{'total'}).'<br />';
-echo '<b>Alerts</b>: '.number_format($daily_stats{'alerts'}).'<br />';
-echo '<b>Syscheck</b>: '.number_format($daily_stats{'syscheck'}).'<br />';
-echo '<b>Firewall</b>: '.number_format($daily_stats{'firewall'}).'<br />';
+echo '<b>Total</b>: '.number_format($daily_stats['total']).'<br />';
+echo '<b>Alerts</b>: '.number_format($daily_stats['alerts']).'<br />';
+echo '<b>Syscheck</b>: '.number_format($daily_stats['syscheck']).'<br />';
+echo '<b>Firewall</b>: '.number_format($daily_stats['firewall']).'<br />';
 if($USER_day != 0)
 {
-    (int)$h_avg = (int)$daily_stats{'total'}/24;
+    (int)$h_avg = (int)$daily_stats['total']/24;
     echo '<b>Average</b>: '.sprintf("%.01f", $h_avg).' events per hour.';
 }
 
@@ -225,20 +225,20 @@ echo '
 ';
 
 if( array_key_exists( 'level', $daily_stats ) ) {
-    asort($daily_stats{'level'});
+    asort($daily_stats['level']);
 }
 
 if( array_key_exists( 'rule', $daily_stats ) ) {
-    asort($daily_stats{'rule'});
+    asort($daily_stats['rule']);
 }
 
 $odd_count = 0;
 $odd_msg = '';
 
 if( array_key_exists( 'level', $daily_stats ) ) {
-	foreach($daily_stats{'level'} as $l_level => $v_level)
+	foreach($daily_stats['level'] as $l_level => $v_level)
 	{
-	    (int)$level_pct = (int)($v_level * 100)/$daily_stats{'alerts'};
+	    $level_pct = ($v_level * 100)/max($daily_stats['alerts'], 1);
 	    if(($odd_count % 2) == 0)
 	    {
 	        $odd_msg = ' class="odd"';
@@ -268,7 +268,7 @@ else
 echo '
 <tr'.$odd_msg.'>
 <td>Total for all levels</td>
-<td>'.number_format($daily_stats{'alerts'}).'</td>
+<td>'.number_format($daily_stats['alerts']).'</td>
 <td>100%</td>
 </tr>
 </table>
@@ -290,9 +290,9 @@ $odd_count = 0;
 $odd_msg = '';
 
 if( array_key_exists( 'rule', $daily_stats ) ) {
-	foreach($daily_stats{'rule'} as $l_rule => $v_rule)
+	foreach($daily_stats['rule'] as $l_rule => $v_rule)
 	{
-	    (int)$rule_pct = (int)($v_rule * 100)/$daily_stats{'alerts'};
+	    $rule_pct = ($v_rule * 100)/max($daily_stats['alerts'], 1);
 	    if(($odd_count % 2) == 0)
 	    {
 	        $odd_msg = ' class="odd"';
@@ -322,7 +322,7 @@ else
 echo '
 <tr'.$odd_msg.'>
 <td>Total for all rules</td>
-<td>'.number_format($daily_stats{'alerts'}).'</td>
+<td>'.number_format($daily_stats['alerts']).'</td>
 <td>100%</td>
 </tr>
 ';
@@ -367,21 +367,21 @@ echo '
             $myi = $i;
         }
             
-        if(!isset($all_stats{$myi}{'total'}))
+        if(!isset($all_stats[$myi]['total']))
         {
             continue;
         }
         
-        $d_total = $all_stats{$myi}{'total'};
-        $d_alerts = $all_stats{$myi}{'alerts'};
-        $d_syscheck = $all_stats{$myi}{'syscheck'};
-        $d_firewall = $all_stats{$myi}{'firewall'};
+        $d_total = $all_stats[$myi]['total'];
+        $d_alerts = $all_stats[$myi]['alerts'];
+        $d_syscheck = $all_stats[$myi]['syscheck'];
+        $d_firewall = $all_stats[$myi]['firewall'];
 
 
-        (int)$total_pct = (int)($d_total * 100)/max($daily_stats{'total'},1);
-        (int)$alerts_pct = (int)($d_alerts * 100)/max($daily_stats{'alerts'},1);
-        (int)$syscheck_pct=(int)($d_syscheck *100)/max($daily_stats{'syscheck'},1);
-        (int)$firewall_pct=(int)($d_firewall *100)/max($daily_stats{'firewall'},1);
+        (int)$total_pct = (int)($d_total * 100)/max($daily_stats['total'],1);
+        (int)$alerts_pct = (int)($d_alerts * 100)/max($daily_stats['alerts'],1);
+        (int)$syscheck_pct=(int)($d_syscheck *100)/max($daily_stats['syscheck'],1);
+        (int)$firewall_pct=(int)($d_firewall *100)/max($daily_stats['firewall'],1);
 
         if(($odd_count % 2) == 0)
         {
@@ -436,20 +436,20 @@ else
     $odd_msg;
     for($i = 0; $i<=23; $i++)
     {
-        if(!isset($daily_stats{'total_by_hour'}[$i]))
+        if(!isset($daily_stats['total_by_hour'][$i]))
         {
             continue;
         }
 
-        $hour_total = $daily_stats{'total_by_hour'}[$i];
-        $hour_alerts = $daily_stats{'alerts_by_hour'}[$i];
-        $hour_syscheck = $daily_stats{'syscheck_by_hour'}[$i];
-        $hour_firewall = $daily_stats{'firewall_by_hour'}[$i];
+        $hour_total = $daily_stats['total_by_hour'][$i];
+        $hour_alerts = $daily_stats['alerts_by_hour'][$i];
+        $hour_syscheck = $daily_stats['syscheck_by_hour'][$i];
+        $hour_firewall = $daily_stats['firewall_by_hour'][$i];
 
-        (int)$total_pct = (int)($hour_total * 100)/max($daily_stats{'total'},1);
-        (int)$alerts_pct = (int)($hour_alerts * 100)/max($daily_stats{'alerts'},1);
-        (int)$syscheck_pct=(int)($hour_syscheck *100)/max($daily_stats{'syscheck'},1);
-        (int)$firewall_pct=(int)($hour_firewall *100)/max($daily_stats{'firewall'},1);
+        (int)$total_pct = (int)($hour_total * 100)/max($daily_stats['total'],1);
+        (int)$alerts_pct = (int)($hour_alerts * 100)/max($daily_stats['alerts'],1);
+        (int)$syscheck_pct=(int)($hour_syscheck *100)/max($daily_stats['syscheck'],1);
+        (int)$firewall_pct=(int)($hour_firewall *100)/max($daily_stats['firewall'],1);
 
         if(($odd_count % 2) == 0)
         {

@@ -7,7 +7,10 @@
  */
 
 /* Ossec directory */
-$ossec_dir="/var/ossec";
+$ossec_dir = getenv('OSSEC_DIR') ?: "/var/ossec";
+
+/* Private, web-server-writable directory outside the document root. */
+$ossec_cache_dir = getenv('OSSEC_CACHE_DIR') ?: "/var/cache/ossec-wui";
 
 
 /* Maximum alerts per page */
