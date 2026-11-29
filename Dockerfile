@@ -18,6 +18,12 @@ RUN groupadd -g ${OSSEC_GID} ossec \
     && a2ensite default-ssl
 
 COPY . /var/www/html
-RUN chown -R www-data:www-data /var/www/html
+RUN chown -R www-data:www-data /var/www/html \
+    && install -d -o www-data -g www-data -m 0700 /var/cache/ossec-wui
+
+COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 
 EXPOSE 443
+ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
+CMD ["apache2-foreground"]
