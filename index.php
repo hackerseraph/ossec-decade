@@ -17,6 +17,8 @@ foreach (array($_GET, $_POST) as $parameters) {
 header('X-Content-Type-Options: nosniff');
 header('X-Frame-Options: DENY');
 header('Referrer-Policy: no-referrer');
+require_once __DIR__.'/lib/os_lib_auth.php';
+$ossec_authenticated_user = os_auth_gate();
 
 /* Getting user argument (page) */
 $USER_f = false;
@@ -28,6 +30,11 @@ if(isset($_GET['f']))
 else
 {
 	$USER_f = "m";
+}
+if ($USER_f === 'ar' && !in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['GET', 'HEAD'], true)) {
+    header('Allow: GET, HEAD');
+    http_response_code(405);
+    exit('Active response changes cannot be applied from this UI.');
 }
 ?>
 
@@ -120,6 +127,13 @@ else
 
 			switch ($USER_f) 
             {
+            case "ar":
+                if(!include("site/active_response.php"))
+                {
+                    echo "$int_error";
+                    return(1);
+                }
+                break;
 			case "s":
                 if(!include("site/search.php"))
                 {

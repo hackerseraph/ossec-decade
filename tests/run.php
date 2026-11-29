@@ -1,4 +1,8 @@
 <?php
+if (PHP_SAPI !== 'cli') {
+    http_response_code(404);
+    exit;
+}
 error_reporting(E_ALL);
 set_error_handler(function ($severity, $message, $file, $line) {
     if (!(error_reporting() & $severity)) return false;
@@ -25,8 +29,8 @@ function remove_fixture($path) {
         rmdir($path);
     } else unlink($path);
 }
-function request($get, $post = []) {
-    $process = proc_open([PHP_BINARY, __DIR__.'/request.php', json_encode($get), json_encode($post)],
+function request($get, $post = [], $method = 'GET') {
+    $process = proc_open([PHP_BINARY, __DIR__.'/request.php', json_encode($get), json_encode($post), $method],
         [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
     $stdout = stream_get_contents($pipes[1]);
     $stderr = stream_get_contents($pipes[2]);
@@ -44,6 +48,16 @@ try {
     $ossec = $root.'/ossec';
     $ossec_cache_dir = $root.'/cache';
     mkdir($ossec_cache_dir, 0700);
+    $auth = $root.'/auth';
+    mkdir($auth, 0700);
+    mkdir($auth.'/sessions', 0700);
+    write_fixture($auth.'/users.json', json_encode(['version' => 1, 'users' => [
+        'tester' => ['hash' => password_hash('test-only-password', PASSWORD_BCRYPT, ['cost' => 12]),
+            'revision' => bin2hex(random_bytes(32))],
+    ]]));
+    chmod($auth.'/users.json', 0600);
+    putenv('OSSEC_AUTH_FILE='.$auth.'/users.json');
+    putenv('OSSEC_AUTH_STATE_DIR='.$auth);
     mkdir($ossec.'/queue/agent-info', 0700, true);
     $now = time();
     $timestamp = date('Y M d H:i:s', $now);
@@ -65,10 +79,37 @@ try {
 
     $home = request(['f' => 'm']);
     check(str_contains($home, 'Latest events') && str_contains($home, '1001'), 'Dashboard did not render alerts');
+    preg_match_all('/<dt>Level (\\d+)<\\/dt>/', $home, $levelLabels);
+    check(array_map('intval', $levelLabels[1]) === range(0, 15), 'Dashboard should show all severity levels');
     check(!str_contains($home, $attack) && str_contains($home, '&lt;img'), 'Dashboard must escape log and agent data');
     check(str_contains($home, '/tmp/&lt;img'), 'Small integrity databases should be read');
+    $maliciousAgent = $ossec.'/queue/agent-info/<img src=x onerror=alert(1)>-192.0.2.3';
+    write_fixture($maliciousAgent, "System\n");
+    $activeResponse = request(['f' => 'ar']);
+    check(str_contains($activeResponse, 'Drafts only') && str_contains($activeResponse, 'agent (192.0.2.2)'),
+        'Active response must show the agent inventory and draft-only warning');
+    check(!str_contains($activeResponse, $attack) && str_contains($activeResponse, '&lt;img'),
+        'Active response must escape agent names');
+    check(!str_contains($activeResponse, 'ossec-server (127.0.0.1)'),
+        'The synthetic manager must not be presented as an agent');
+    unlink($maliciousAgent);
+    check(str_contains(request(['f' => 'ar'], [], 'POST'), 'cannot be applied'),
+        'Active response must reject requests to apply server-side changes');
+    $missingInventory = $root.'/missing-inventory';
+    mkdir($missingInventory, 0700);
+    putenv('OSSEC_DIR='.$missingInventory);
+    check(str_contains(request(['f' => 'ar']), 'Unable to read the OSSEC agent inventory'),
+        'Active response must report a missing agent inventory');
+    mkdir($missingInventory.'/queue/agent-info', 0700, true);
+    check(str_contains(request(['f' => 'ar']), 'No agents found'),
+        'Active response must distinguish an empty inventory');
+    putenv('OSSEC_DIR='.$ossec);
     foreach (['s', 'sf', 'i', 't', 'a', 'u'] as $page) {
-        request(['f' => $page]);
+        $rendered = request(['f' => $page]);
+        if (in_array($page, ['s', 'sf', 'i', 't'], true)) {
+            check((bool)preg_match('/name="csrf" value="[a-f0-9]{64}"/', $rendered),
+                'Existing forms must render a CSRF token');
+        }
     }
     check(str_contains(request(['f' => ['s']]), 'Invalid request.'), 'Array-valued request parameters should be rejected');
     $dump = request(['f' => 'i'], ['agentpattern' => 'ossec-server', 'ss' => 'Dump database']);

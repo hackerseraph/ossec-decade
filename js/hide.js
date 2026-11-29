@@ -47,3 +47,23 @@ function ShowLevelSection(p, q)
     }
 }
 
+document.addEventListener('DOMContentLoaded', function () {
+    var key = document.getElementById('severity-key');
+    var close = document.getElementById('severity-key-close');
+    var reopen = document.getElementById('severity-key-reopen');
+    if (!key || !close || !reopen) return;
+
+    close.addEventListener('click', function () {
+        key.hidden = true;
+        reopen.hidden = false;
+        reopen.setAttribute('aria-expanded', 'false');
+        reopen.focus();
+    });
+    reopen.addEventListener('click', function () {
+        reopen.hidden = true;
+        key.hidden = false;
+        reopen.setAttribute('aria-expanded', 'true');
+        close.focus();
+    });
+});
+

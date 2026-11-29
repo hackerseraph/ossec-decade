@@ -2,7 +2,7 @@ AuthName "Restricted Access"
 AuthType Basic
 Require valid-user
 
-RedirectMatch 404 "(?i)(^|/)(\.git|site|lib|tests)(/|$)"
+RedirectMatch 404 "(?i)(^|/)(\.git|site|lib|tests|bin)(/|$)"
 
 <FilesMatch "(^\.|\.sh$|^ossec_conf\.php$)">
     Require all denied

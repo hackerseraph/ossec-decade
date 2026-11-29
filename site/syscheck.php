@@ -62,6 +62,7 @@ $syscheck_list = os_getsyscheck($ossec_handle);
 /* Creating form */
 echo '
 <form name="dosearch" method="post" action="index.php?f=i">
+'.os_auth_csrf_field().'
 <table><tr valign="top">
 <td>
 Agent name: </td><td><select name="agentpattern" class="formText">';

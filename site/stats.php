@@ -106,6 +106,7 @@ echo "<h2>Stats options:</h2><br />\n";
 echo '
 
 <form name="dosearch" method="post" action="index.php?f=t">
+'.os_auth_csrf_field().'
 
 Day:  <select name="day" class="formSelect">
     <option value="0">All days</option>

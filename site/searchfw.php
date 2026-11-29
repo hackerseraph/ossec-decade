@@ -156,6 +156,7 @@ echo "<h1>Firewall search options:</h1>\n";
 echo '
 <table><tr valign="top">
 <form name="dosearch" method="post" action="index.php?f=sf">
+'.os_auth_csrf_field().'
     <td>From: </td><td><input type="text" name="initdate" 
     id="i_date_a" size="17"
     value="'.date('Y-m-d H:i', $u_init_time).'" maxlength="16" 

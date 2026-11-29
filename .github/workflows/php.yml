@@ -16,7 +16,9 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
-          extensions: zlib
+          extensions: zlib, curl
           coverage: none
       - run: find . -name '*.php' -type f -print0 | xargs -0 -n1 php -l
       - run: php tests/run.php
+      - run: php tests/auth.php
+      - run: node tests/active-response.js

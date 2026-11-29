@@ -36,6 +36,7 @@ if(($agent_list = os_getagents($ossec_handle)) == NULL)
     return(1);
 }
 
+echo '<div class="dashboard-layout"><div class="dashboard-main">';
 
 /* Printing current date */
 /* echo '<div class="smaller2">'.date('F dS Y h:i:s A').'</div><br />'; */
@@ -49,7 +50,7 @@ echo '<table width="95%"><tr><td width="45%" valign="top">';
 
 
 /* Available agents */
-echo "<h2>Available&nbsp;agents:&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</h2><br />\n\n";
+echo "<h2>Available agents:</h2><br />\n\n";
 
 
 /* Agent count for java script */
@@ -207,3 +208,37 @@ else
 }
 
 ?>
+    </div>
+    <button type="button" class="severity-key-reopen" id="severity-key-reopen"
+            aria-controls="severity-key" aria-expanded="false" hidden>Show alert levels</button>
+    <aside class="severity-key" id="severity-key" aria-labelledby="severity-key-title" tabindex="0">
+        <div class="severity-key-header">
+            <h2 id="severity-key-title">Alert levels</h2>
+            <button type="button" class="severity-key-close" id="severity-key-close"
+                    aria-label="Hide alert levels" title="Hide alert levels">&times;</button>
+        </div>
+        <details open>
+        <summary>Quick severity guide</summary>
+        <dl>
+            <dt>Level 0</dt><dd>Ignored; no alert</dd>
+            <dt>Level 1</dt><dd>No classification</dd>
+            <dt>Level 2</dt><dd>System notification</dd>
+            <dt>Level 3</dt><dd>Authorized activity</dd>
+            <dt>Level 4</dt><dd>Low-priority error</dd>
+            <dt>Level 5</dt><dd>User error</dd>
+            <dt>Level 6</dt><dd>Low-relevance attack</dd>
+            <dt>Level 7</dt><dd>Suspicious keyword</dd>
+            <dt>Level 8</dt><dd>First seen or security event</dd>
+            <dt>Level 9</dt><dd>Invalid source or user</dd>
+            <dt>Level 10</dt><dd>Repeated errors</dd>
+            <dt>Level 11</dt><dd>Integrity or rootkit warning</dd>
+            <dt>Level 12</dt><dd>High-importance event</dd>
+            <dt>Level 13</dt><dd>Unusual error</dd>
+            <dt>Level 14</dt><dd>Correlated security event</dd>
+            <dt>Level 15</dt><dd>Severe attack</dd>
+        </dl>
+        <p>Guidance only; check context and custom rules.</p>
+        <a href="https://www.ossec.net/docs/docs/manual/rules-decoders/rule-levels.html">OSSEC level details</a>
+        </details>
+    </aside>
+</div>

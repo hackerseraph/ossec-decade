@@ -295,6 +295,7 @@ echo "<h2>Alert search options:</h2>\n";
 /* Search forms */
 echo '
 <form name="dosearch" method="post" action="index.php?f=s">
+'.os_auth_csrf_field().'
 <table><tr valign="top">
     <td><input type="radio" name="monitoring" value="0" checked="checked"/>
     </td>
@@ -560,7 +561,7 @@ if($output_list[0]['pg'] > 1)
     echo "<b>Output divided in </b>".
          $output_list[0]['pg']." pages.<br />";
 
-    echo '<br /><form name="dopage" method="post" action="index.php?f=s">';
+    echo '<br /><form name="dopage" method="post" action="index.php?f=s">'.os_auth_csrf_field();
 }
 
 
