@@ -31,8 +31,26 @@ foreach ($agents as $agent) {
         Nothing on this page changes OSSEC, verifies active-response status, or blocks traffic.
         Drafts and groups are stored in this browser only, not on the manager or agents.
     </div>
-    <p>Organize agents and plan desired response settings. A separate, authenticated management
-       integration is required before any settings can be applied.</p>
+    <p>Organize agents and plan desired response settings. Configure OSSEC directly to apply changes.</p>
+    <section id="configuration-guide" class="ar-card">
+        <h2>Unlock OSSEC features</h2>
+        <ol>
+            <li>In the manager's <code>ossec.conf</code>, review <code>white_list</code> entries for administrator,
+                LAN and VPN addresses before enabling blocking. Confirm they protect your actual access paths.</li>
+            <li>Define installed response commands and matching <code>active-response</code> bindings.
+                Review the command, alert level, recipient and timeout before restarting the manager.</li>
+            <li>On each Windows agent, enable <code>&lt;active-response&gt;&lt;disabled&gt;no&lt;/disabled&gt;&lt;/active-response&gt;</code>
+                in its local configuration and restart OssecSvc. This page cannot verify agent execution.</li>
+            <li>Optional: set <code>jsonout_output</code> to <code>yes</code> in the manager's <code>global</code>
+                section for JSON alerts; this UI reads <code>alerts.log</code>.</li>
+            <li>Use the manager's <code>etc/shared/agent.conf</code> for supported centralized file-integrity,
+                rootcheck and log-collection settings; confirm agents receive them.</li>
+        </ol>
+        <p>Back up configuration, validate it and restart OSSEC through your administrator process.
+           The WUI neither edits configuration nor verifies whitelist coverage, manager reloads, or endpoint readiness.</p>
+        <p><a href="https://www.ossec.net/docs/docs/manual/ar/ar-windows.html">Windows active response</a> |
+           <a href="https://www.ossec.net/docs/docs/manual/agent/agent-configuration.html">Centralized agent configuration</a></p>
+    </section>
     <?php if ($inventoryError !== null): ?>
         <p class="red" role="alert"><?php echo os_html($inventoryError); ?></p>
     <?php elseif (!$agents): ?>

@@ -26,9 +26,9 @@ authors and contributors.
 - Built-in login with bcrypt password hashes, HTTPS-only `Secure`,
   `HttpOnly`, `SameSite=Strict` session cookies, session rotation and expiry,
   server-side login throttling, and CSRF checks on POST requests.
-- CLI account creation, password reset and deletion, with an optional
-  `admin` bootstrap account requiring a password change before data access.
-  No public registration. Password resets and account deletion
+- CLI account creation, password reset and deletion with an
+  administrator-chosen initial password and no public registration.
+  Password resets and account deletion
   revoke existing sessions on their next request.
 - Escape displayed alert, agent, integrity and mapping data to reduce HTML
   injection risks from log contents.
@@ -98,10 +98,10 @@ OSSEC manager or a general-purpose log storage system.
 
 All application pages require a login. The application refuses plain HTTP,
 and refuses access if account or session storage is missing, unsafe or
-unreadable. The bootstrap account is **`admin`**, with the initial password
-**`changemeasap`**. It cannot view OSSEC data until that password is replaced.
-There is no public registration or unauthenticated password reset. Every account currently has the same access to
-the read-only UI; accounts do not grant OSSEC administration privileges.
+unreadable. There is **no default password** or public registration.
+Provision an `admin` password privately before using the UI. Every account
+has the same access to the read-only UI; accounts do not grant OSSEC
+administration privileges.
 
 Provision separate private directories outside the document root. On a
 Debian/Apache deployment using `www-data`, for example:
@@ -113,27 +113,21 @@ sudo install -d -o www-data -g www-data -m 0700 /var/lib/ossec-wui/state/session
 sudo php bin/manage-users.php init
 ```
 
-Sign in as **admin / changemeasap** over HTTPS. The first screen requires
-a different password of 12 to 72 bytes, then signs you out so you can log
-in with the new password. The default cannot be used again after replacement.
-`init` refuses to overwrite an existing account file, so upgrading or
-rebuilding never resets a changed password. Missing storage does not cause
-the application to silently recreate a default account.
+`init` prompts for a password and confirmation without echoing them; choose
+a unique, randomly generated password of 12 to 72 **bytes**. It refuses to
+overwrite an existing account file. Missing storage never causes the
+application to create a default account; requests fail closed until an
+administrator initializes one.
 
-**These bootstrap credentials are public. Keep a new installation private
-until you replace them; any reachable client could claim an uninitialized
-installation.** To avoid that bootstrap window entirely, use
-`sudo php bin/manage-users.php set admin` with a unique password instead of
-`init`. This skips the first-login change screen.
-
-The account tool prompts for a password and confirmation without echoing
-them when using `set`. Choose a unique password between 12 and 72 **bytes**. Passwords are
-hashed with bcrypt at cost 12. The setgid account directory preserves the
+Accounts already changed in previous releases continue to work. Any legacy
+account still marked as requiring its initial password change is disabled
+for web login, including existing sessions: reset it locally with
+`sudo php bin/manage-users.php set USERNAME`. This prevents an unclaimed
+public-default account from being taken over. Passwords are hashed with
+bcrypt at cost 12. The setgid account directory preserves the
 `www-data` group on new account files. The web-server account needs read
 access to the account file (`0640`) and its lock (`0660`).
-The web server must be able to write the private account directory to
-complete the forced bootstrap password change. The account file is replaced
-atomically under a shared CLI/web lock. The account directory must not be
+The account file is replaced atomically under a shared CLI/web lock. The account directory must not be
 group-writable or accessible to others;
 the state and sessions directories must be `0700`. Adapt owners and groups
 for your server.
@@ -145,8 +139,8 @@ sudo php bin/manage-users.php set marcus
 sudo php bin/manage-users.php delete old-user
 ```
 
-For automation, `set USERNAME --password-stdin` reads one password line
-from stdin. Supply it from a secret manager or protected input, **not** a
+For automation, `init --password-stdin` and `set USERNAME --password-stdin`
+read one password line from stdin. Supply it from a secret manager or protected input, **not** a
 command-line password, committed file or shell-history literal.
 Existing Apache Basic Auth accounts are not imported automatically.
 [`setup.sh`](./setup.sh) is optional legacy Basic Auth setup; it does not
@@ -208,68 +202,19 @@ if you configure a different `OSSEC_CACHE_DIR`, provision that directory
 separately. For other web servers, configure equivalent access controls
 manually.
 
-### Example Dockerfile
+### Docker web images
 
-The following is a starting point for an existing Docker deployment. It uses
-PHP 8.5 rather than the unsupported PHP 7.4 and creates a private search
-cache. It also prepares authentication directories and blocks private
-application paths. Save it as `Dockerfile` in the repository root:
+The default [`Dockerfile`](./Dockerfile) serves HTTPS directly.
+[`Dockerfile.wui`](./Dockerfile.wui) serves HTTP **only behind a trusted
+HTTPS proxy**. Both copy only application files; neither includes an account
+or a deployment TLS key. The supplied [`.dockerignore`](./.dockerignore)
+also excludes Git metadata and common secret files. Review your build
+context for other sensitive material before building.
 
-```dockerfile
-FROM php:8.5-apache
-
-ARG OSSEC_GID=999
-ARG TZ=America/Chicago
-
-ENV OSSEC_DIR=/var/ossec/data \
-    TZ=${TZ}
-
-RUN groupadd -g "${OSSEC_GID}" ossec \
-    && usermod -aG ossec www-data \
-    && printf 'date.timezone = %s\n' "${TZ}" > /usr/local/etc/php/conf.d/timezone.ini \
-    && install -d -o www-data -g www-data -m 0700 /var/cache/ossec-wui \
-    && install -d -o www-data -g www-data -m 2700 /var/lib/ossec-wui/auth \
-    && install -d -o www-data -g www-data -m 0700 /var/lib/ossec-wui/state \
-    && install -d -o www-data -g www-data -m 0700 /var/lib/ossec-wui/state/sessions
-
-RUN printf '%s\n' \
-    '<DirectoryMatch "^/var/www/html/(lib|site|tests|bin)(/|$)">' \
-    'Require all denied' '</DirectoryMatch>' \
-    '<DirectoryMatch "/\.git(/|$)">' 'Require all denied' '</DirectoryMatch>' \
-    '<FilesMatch "(^\.|\.sh$|^ossec_conf\.php$|^htaccess_def\.txt$)">' \
-    'Require all denied' '</FilesMatch>' \
-    > /etc/apache2/conf-available/ossec-wui.conf \
-    && a2enconf ossec-wui
-
-COPY . /var/www/html/
-
-RUN php /var/www/html/bin/manage-users.php init
-
-EXPOSE 80
-```
-
-Add a `.dockerignore` before building to avoid copying local repository
-metadata, credentials, old caches or test files into the image:
-
-```dockerignore
-.git
-.htaccess
-.htpasswd
-.env
-.env.*
-*.key
-*.pem
-tmp
-tests
-users.json
-login-attempts.json
-```
-
-Review the build context for any other sensitive files before building.
-Build the image, overriding the group ID or timezone as needed:
+For the proxy-backed image, overriding the group ID or timezone as needed:
 
 ```sh
-docker build --build-arg OSSEC_GID=999 --build-arg TZ=America/Chicago -t ossec-decade .
+docker build -f Dockerfile.wui --build-arg OSSEC_GID=999 --build-arg TZ=America/Chicago -t ossec-decade .
 ```
 
 `OSSEC_GID` must be the numeric GID that grants access to the mounted OSSEC
@@ -292,30 +237,44 @@ Persist `/var/lib/ossec-wui/auth` and `/var/lib/ossec-wui/state` in
 named volumes copy the image's directory contents and permissions; verify
 them, particularly for existing volumes or bind mounts. Authentication
 state must survive requests, and account data must survive image rebuilds.
-The example image initializes only the public bootstrap account. Never
-bake real passwords or customized account files into an image. Once
-initialized, the persisted account volume preserves changed credentials.
-
-A fresh named account volume gets the image's bootstrap account. Sign in
-as **admin / changemeasap** and immediately replace the password.
-An existing or empty bind mount hides image contents; initialize it
-deliberately in a container named `ossec-wui`:
+Never bake passwords or account files into an image. A fresh installation
+returns HTTP 503 until you provision an account inside the running
+container, for example:
 
 ```sh
-docker exec -u root ossec-wui php /var/www/html/bin/manage-users.php init
+docker exec -it -u www-data ossec-wui php /var/www/html/bin/manage-users.php init
 ```
 
-Reset or delete accounts with the same CLI in the running container.
-The account volume must be writable for the forced first password change.
-It can be mounted read-only after bootstrap if account changes are then
-performed through a maintenance container sharing the volume. Do not
-loosen directory permissions to make another container user writable.
+Reset or delete accounts with the same CLI in the running container. For
+the proxy-backed Compose example use
+`docker compose -f compose.example.yml exec -u www-data ossec-wui php /var/www/html/bin/manage-users.php init`.
+Do not loosen directory permissions to make another container user writable.
 
-**This example does not configure HTTPS.** Put the container behind HTTPS, configure trusted proxy
-addresses if applicable, and verify the account storage and access
-restrictions before exposing it. Do not publish the HTTP backend directly
-to the Internet. The existing PHP 7.4 container must be rebuilt using a
-supported PHP version to run this fork.
+For the direct HTTPS image, persist `/var/lib/ossec-wui/tls` in a private
+volume. On first startup it generates a unique self-signed key and certificate
+there; set `OSSEC_TLS_NAME` to the DNS name or IPv4 address clients use
+before the first start. The certificate also covers `localhost` and
+`127.0.0.1`. Existing pairs are preserved; an incomplete or mismatched pair
+prevents startup. Recreating the container with the same volume retains
+the key. Supply a properly trusted certificate as `server.crt` and its
+private key as `server.key` in that directory when appropriate, and restrict
+host access to the volume. A self-signed certificate must be verified and
+trusted by clients; do not bypass certificate checks in production.
+
+**Upgrade from the older published HTTPS image:** its shared self-signed
+private key was baked into image layers. Replace that certificate with a
+new unique pair, update clients' trust, and remove old affected image
+versions from your registry and hosts when no longer needed. Rebuilding
+alone does not remove previously published layers. Images produced by the
+old CI workflow may also contain its short-lived checkout token in Git
+metadata; review access to old images and retire them. Never include Git
+metadata or credentials in future builds. The old Dockerfile and certificate
+also disclosed installation-specific hostnames and network addresses; treat
+them as public and review network exposure. Removing them from the current
+files does not remove them from Git history.
+
+The proxy-backed image does not configure HTTPS. Restrict its HTTP port to
+the proxy and configure trusted proxy addresses as described above.
 
 ### Upgrading an older installation
 
@@ -359,9 +318,8 @@ to the web-server PHP process, not just set in an interactive shell.
   rule ID. See [README.search](./README.search) for filter examples.
 - **Integrity checking** shows recent changes and can display an agent's
   integrity database.
-- **Active response** provides browser-local drafts for individual agents
-  and machine groups, including desired enabled/disabled state, minimum
-  alert level and candidate response. See the limitations below.
+- **Active response** offers setup guidance and browser-local planning
+  drafts. It does not change OSSEC configuration or execute responses.
 - **Stats** shows daily and monthly OSSEC totals.
 - The legacy firewall search is available at `index.php?f=sf`; it is not in
   the main navigation.
@@ -370,6 +328,129 @@ Alert and firewall searches accept date ranges of at most 366 days. Historical
 alert and firewall logs may be read from plain or gzip-compressed archives.
 Available views depend on the files OSSEC actually produces and the
 permissions granted to the web-server user.
+
+### Unlocking OSSEC HIDS features
+
+OSSEC itself performs active responses. This UI **does not write OSSEC
+configuration, reload the manager, change agent settings or trigger
+responses**. Configure and administer OSSEC through your normal privileged
+process. Back up the files first and confirm recovery access; a bad
+configuration or response can interrupt monitoring or block administrators.
+
+1. **Manager allowlist:** In `/var/ossec/etc/ossec.conf`, add appropriate
+   `<white_list>` entries inside the existing `<global>` section for
+   administrator, LAN and VPN addresses that must never be blocked. On
+   supported OSSEC versions these can be IPs or CIDR networks. Replace the
+   documentation-only address below with your actual trusted ranges; a
+   listed range is not proof that every management path is covered.
+
+   ```xml
+   <white_list>192.0.2.0/24</white_list>
+   ```
+
+2. **Response commands and bindings:** Configure `<command>` definitions
+   for scripts actually installed and supported by your manager and
+   agents, such as `firewall-drop`, `host-deny`, `win_route-null` or
+   `disable-account`. Then add appropriate `<active-response>` bindings
+   with a command, location, alert threshold and, when supported, timeout.
+   Review the command's platform and effects before enabling it.
+   For example, `defined-agent` selects the *recipient executing* the
+   response, not the source of the alert; `level` matches that level and
+   higher. Do not copy sample rules blindly into production. See
+   [OSSEC active-response configuration](https://www.ossec.net/docs/docs/syntax/head_ossec_config.active-response.html).
+   As a starting point for an agent that supports `route-null.cmd`:
+
+   ```xml
+   <command>
+       <name>win_route-null</name>
+       <executable>route-null.cmd</executable>
+       <expect>srcip</expect>
+       <timeout_allowed>yes</timeout_allowed>
+   </command>
+   <active-response>
+       <command>win_route-null</command>
+       <location>local</location>
+       <level>12</level>
+       <timeout>600</timeout>
+   </active-response>
+   ```
+
+   Merge these sections into the existing `<ossec_config>` only after
+   checking for an existing command or binding and reviewing the scope.
+   `local` targets the system that generated the alert; ensure every
+   potential recipient supports the script and that the allowlist is correct.
+
+3. **Optional JSON alerts:** To explicitly enable structured
+   `/var/ossec/logs/alerts/alerts.json`, add
+   `<jsonout_output>yes</jsonout_output>` in the existing `<global>`
+   section. Defaults vary by OSSEC version, and the file may not appear
+   until an alert is written. This WUI reads `alerts.log`, not `alerts.json`;
+   JSON is for other consumers, not a prerequisite for this UI.
+
+4. **Windows agents:** Active response is disabled by default on Windows.
+   In `C:\Program Files (x86)\ossec-agent\ossec.conf`, add the following
+   inside `<ossec_config>`, then restart the `OssecSvc` service:
+
+   ```xml
+   <active-response>
+       <disabled>no</disabled>
+   </active-response>
+   ```
+
+   The command must also be configured on the manager and supported on the
+   endpoint. See the [OSSEC Windows instructions](https://www.ossec.net/docs/docs/manual/ar/ar-windows.html).
+   The WUI cannot determine whether an agent has enabled or executed it.
+
+5. **Centralized agent settings:** The manager's
+   `/var/ossec/etc/shared/agent.conf` can distribute supported
+   `<syscheck>`, `<localfile>` and `<rootcheck>` settings. Scope entries by
+   name, OS or profile when needed, and confirm agents receive them;
+   propagation may take time and an agent restart may be needed. See
+   [centralized agent configuration](https://www.ossec.net/docs/docs/manual/agent/agent-configuration.html).
+
+After editing manager configuration, validate and restart OSSEC inside the
+manager container, adapting its name to your deployment:
+
+```sh
+docker exec -u 0 ossec-manager /var/ossec/bin/ossec-analysisd -t
+docker exec -u 0 ossec-manager /var/ossec/bin/ossec-execd -t
+docker exec -u 0 ossec-manager /var/ossec/bin/ossec-control restart
+```
+
+Only restart after both validations succeed. `agent_control -L` lists
+registered responses; that does not prove an endpoint executed one. Restarting
+briefly interrupts monitoring. Keep the web container's OSSEC mount
+**read-only**: a writable mount alone cannot restart a separate manager and
+unnecessarily increases web-server privileges. No Docker socket, helper or
+sidecar is needed for this UI's read-only operation.
+
+The dashboard and Active Response page show a faint setup notice when
+manager configuration is unreadable or selected settings need review.
+Inspection requires PHP's DOM extension and read access to `etc/ossec.conf`;
+otherwise it reports **unknown**, not disabled. Configuration may contain
+credentials: don't weaken permissions to make inspection work. The notice
+checks for allowlist entries, explicitly enabled JSON output and configured
+response bindings, but cannot verify allowlist coverage, loaded state or
+agent execution; it does not display configuration values.
+
+Earlier experimental versions may have written comments beginning
+`<!-- OSSEC-WUI-POLICIES ... -->` and ending
+`<!-- /OSSEC-WUI-POLICIES -->`. Those markers do not enable OSSEC features.
+This version neither manages nor removes them; existing native response
+blocks remain in effect until an administrator deliberately changes them.
+
+[`compose.example.yml`](./compose.example.yml) uses an existing OSSEC
+manager image and builds the WUI without a helper service:
+
+```sh
+export OSSEC_MANAGER_IMAGE=your-manager-image:tag
+docker compose -f compose.example.yml up -d --build
+```
+
+The example creates a fresh OSSEC data volume, not your existing manager
+data. Migrate or reference existing volumes deliberately. Its web port
+listens on `127.0.0.1:8080` and requires an HTTPS reverse proxy; set
+`OSSEC_AUTH_TRUSTED_PROXIES` to the proxy's exact connecting IP.
 
 ### Active response drafts
 
@@ -390,17 +471,14 @@ The response choices are examples, not proof that those commands exist or
 are configured in your installation. OSSEC's minimum alert level matches
 that level and higher. OSSEC's agent-local
 `<client><disable-active-response>` switch affects response execution on
-that agent, while a manager-side `<active-response><disabled>` setting
-disables an individual response binding. A manager's `defined-agent`
+that agent. A manager-side `<active-response><disabled>` setting can also
+disable its executor; do not use it as a per-node master switch.
+A manager's `defined-agent`
 location selects the agent executing a response, not the source of the
 alert. This UI does not translate its group or per-node drafts into OSSEC
 configuration.
 
-Actual management requires a separately designed integration with
-authorization for management operations, audit logging, secure manager and
-agent access, and verification of the deployed state. Built-in login and
-CSRF protection provide a foundation, **not live response controls**. Until
-such an integration exists, follow the
+Saving here never changes OSSEC. Follow the
 [OSSEC active-response documentation](https://www.ossec.net/docs/docs/syntax/head_ossec_config.active-response.html)
 and manage OSSEC through your established administrative process.
 
@@ -426,9 +504,8 @@ as a shortcut.
 
 For containers, inspect the mounted path and test access using the actual
 web-server UID/GID inside the container. Container and host numeric IDs,
-mount options and SELinux labels can all affect access. This repository does
-not include a Dockerfile or Compose configuration, so adapt your existing
-deployment and rebuild it separately when needed.
+mount options and SELinux labels can all affect access. Adapt the supplied
+Dockerfiles and Compose example to your existing deployment.
 
 ### Search results cannot be stored
 
@@ -445,16 +522,31 @@ Run the dependency-free regression suite from the repository root:
 php tests/run.php
 php tests/auth.php
 node tests/active-response.js
+php tests/config-capabilities.php
 ```
 
 The suite creates temporary fixture data; it does not require a live OSSEC
 installation. It exercises page rendering, escaping, alert and firewall
 searches, pagination, compressed logs, date boundaries, integrity data and
-browser-local active-response draft persistence. The draft checks require
+browser-local active-response draft persistence and setup notices.
+The JavaScript checks require
 Node.js; the PHP checks do not.
 Authentication checks require PHP's `curl` extension and exercise a
 temporary loopback HTTP server with an explicitly trusted simulated HTTPS
 proxy, account management, session cookies, CSRF, expiry and throttling.
+Configuration notice tests require PHP's DOM extension for XML cases; they
+also check that an unavailable parser or configuration is reported as unknown.
+To test both images, build them and run the isolated Docker checks:
+
+```sh
+docker build -t ossec-wui-security-test .
+docker build -f Dockerfile.wui -t ossec-wui-proxy-security-test .
+bash tests/docker-security.sh ossec-wui-security-test ossec-wui-proxy-security-test
+```
+
+The Docker checks create and remove uniquely named test containers and
+volumes. They verify private provisioning, per-installation certificates,
+TLS persistence, invalid key-pair rejection and trusted-proxy enforcement.
 The [CI workflow](./.github/workflows/php.yml) also runs PHP syntax checks
 and the suite across its configured PHP version matrix. Production
 authentication and permissions must still be verified on the target server.

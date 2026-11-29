@@ -1,0 +1,32 @@
+services:
+  ossec-manager:
+    image: ${OSSEC_MANAGER_IMAGE:?Set OSSEC_MANAGER_IMAGE to your existing manager image}
+    restart: unless-stopped
+    ports:
+      - "1514:1514/udp"
+      - "1515:1515/tcp"
+    volumes:
+      - ossec-data:/var/ossec/data
+
+  ossec-wui:
+    build:
+      context: .
+      dockerfile: Dockerfile.wui
+      args:
+        OSSEC_GID: "${OSSEC_GID:-999}"
+    restart: unless-stopped
+    depends_on:
+      - ossec-manager
+    environment:
+      OSSEC_AUTH_TRUSTED_PROXIES: "${OSSEC_AUTH_TRUSTED_PROXIES:-}"
+    ports:
+      - "127.0.0.1:8080:80"
+    volumes:
+      - ossec-data:/var/ossec/data:ro
+      - ossec-wui-auth:/var/lib/ossec-wui/auth
+      - ossec-wui-state:/var/lib/ossec-wui/state
+
+volumes:
+  ossec-data:
+  ossec-wui-auth:
+  ossec-wui-state:

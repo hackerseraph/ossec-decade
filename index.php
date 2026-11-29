@@ -31,7 +31,8 @@ else
 {
 	$USER_f = "m";
 }
-if ($USER_f === 'ar' && !in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['GET', 'HEAD'], true)) {
+if ($USER_f === 'ar' &&
+    !in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['GET', 'HEAD'], true)) {
     header('Allow: GET, HEAD');
     http_response_code(405);
     exit('Active response changes cannot be applied from this UI.');
@@ -99,6 +100,7 @@ if ($USER_f === 'ar' && !in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['GET', '
             $array_lib = array("ossec_conf.php", "lib/ossec_categories.php",
                           "lib/ossec_formats.php",  
                           "lib/os_lib_handle.php",
+                          "lib/os_lib_capabilities.php",
                           "lib/os_lib_agent.php",
                           "lib/os_lib_mapping.php",
                           "lib/os_lib_stats.php",
@@ -123,6 +125,17 @@ if ($USER_f === 'ar' && !in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['GET', '
             {
                 echo "$int_error";
                 return(1);
+            }
+
+            if (in_array($USER_f, ['m', 'ar'], true)) {
+                $setupWarnings = os_capability_warnings($ossec_dir);
+                if ($setupWarnings) {
+                    echo '<aside class="setup-notice" role="note"><strong>OSSEC setup needs review</strong><ul>';
+                    foreach ($setupWarnings as $warning) {
+                        echo '<li>'.os_html($warning).'</li>';
+                    }
+                    echo '</ul><a href="index.php?f=ar#configuration-guide">See configuration guidance</a></aside>';
+                }
             }
 
 			switch ($USER_f) 

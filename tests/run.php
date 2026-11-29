@@ -79,6 +79,8 @@ try {
 
     $home = request(['f' => 'm']);
     check(str_contains($home, 'Latest events') && str_contains($home, '1001'), 'Dashboard did not render alerts');
+    check(str_contains($home, 'OSSEC setup needs review') && str_contains($home, 'could not be inspected'),
+        'Dashboard must show an honest setup notice when manager configuration is unavailable');
     preg_match_all('/<dt>Level (\\d+)<\\/dt>/', $home, $levelLabels);
     check(array_map('intval', $levelLabels[1]) === range(0, 15), 'Dashboard should show all severity levels');
     check(!str_contains($home, $attack) && str_contains($home, '&lt;img'), 'Dashboard must escape log and agent data');
@@ -88,6 +90,8 @@ try {
     $activeResponse = request(['f' => 'ar']);
     check(str_contains($activeResponse, 'Drafts only') && str_contains($activeResponse, 'agent (192.0.2.2)'),
         'Active response must show the agent inventory and draft-only warning');
+    check(str_contains($activeResponse, 'Unlock OSSEC features') && str_contains($activeResponse, 'could not be inspected'),
+        'Active response must include configuration guidance and unknown-status notice');
     check(!str_contains($activeResponse, $attack) && str_contains($activeResponse, '&lt;img'),
         'Active response must escape agent names');
     check(!str_contains($activeResponse, 'ossec-server (127.0.0.1)'),

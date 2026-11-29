@@ -93,28 +93,6 @@ function os_auth_update_users(string $path, callable $update): void
     }
 }
 
-function os_auth_change_bootstrap(string $path, string $name, array $user, string $current,
-    string $password, string $confirmation): ?string
-{
-    if (strlen($current) > 72 || str_contains($current, "\0") || !password_verify($current, $user['hash'])) {
-        error_log('OSSEC WUI authentication: password change rejected');
-        return 'The current password is incorrect.';
-    }
-    if ($password !== $confirmation || strlen($password) < 12 || strlen($password) > 72 ||
-        str_contains($password, "\0") || password_verify($password, $user['hash'])) {
-        return 'Choose a different password between 12 and 72 bytes and enter it twice.';
-    }
-    $hash = password_hash($password, PASSWORD_BCRYPT, ['cost' => 12]);
-    os_auth_update_users($path, function (array $users) use ($name, $user, $hash): array {
-        if (!isset($users[$name]) || !hash_equals($user['revision'], $users[$name]['revision'])) {
-            throw new RuntimeException('Account changed during password update. Sign in again.');
-        }
-        $users[$name] = ['hash' => $hash, 'revision' => bin2hex(random_bytes(32)), 'must_change' => false];
-        return $users;
-    });
-    return null;
-}
-
 function os_auth_secure_transport(array $server): bool
 {
     if (in_array(strtolower($server['HTTPS'] ?? ''), ['on', '1'], true)) {
@@ -275,6 +253,11 @@ function os_auth_gate(): string
     try {
         $paths = os_auth_paths();
         $users = os_auth_users($paths['users']);
+        foreach ($users as $name => $user) {
+            if ($user['must_change'] ?? false) {
+                unset($users[$name]);
+            }
+        }
         os_auth_start($paths['state']);
         $identity = os_auth_identity($users, time());
         $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
@@ -300,25 +283,6 @@ function os_auth_gate(): string
             exit;
         }
         if ($identity !== null) {
-            if ($users[$identity]['must_change'] ?? false) {
-                $passwordError = '';
-                if ($route === 'password' && $method === 'POST') {
-                    $passwordError = os_auth_change_bootstrap($paths['users'], $identity, $users[$identity],
-                        $_POST['current_password'] ?? '', $_POST['new_password'] ?? '', $_POST['confirmation'] ?? '');
-                    if ($passwordError === null) {
-                        error_log('OSSEC WUI authentication: bootstrap password changed');
-                        os_auth_clear();
-                        header('Location: index.php?f=login', true, 303);
-                        exit;
-                    }
-                    http_response_code(400);
-                } elseif ($route !== 'password') {
-                    header('Location: index.php?f=password', true, 303);
-                    exit;
-                }
-                require dirname(__DIR__).'/site/password.php';
-                exit;
-            }
             if ($route === 'login') {
                 header('Location: index.php', true, 303);
                 exit;

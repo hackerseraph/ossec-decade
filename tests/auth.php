@@ -225,59 +225,53 @@ try {
     unlink($root.'/users.json');
     auth_check(auth_request('?f=ar')['status'] === 503, 'Missing credentials must fail closed.');
     unlink($root.'/login-attempts.json');
-    [$status, $output] = auth_command(['init']);
-    auth_check($status === 0, 'Bootstrap initialization failed: '.$output);
-    $bootstrap = os_auth_users($root.'/users.json');
-    auth_check(isset($bootstrap['admin']) && $bootstrap['admin']['must_change'] === true &&
-        password_verify('changemeasap', $bootstrap['admin']['hash']), 'Default bootstrap account is incorrect.');
     [$status] = auth_command(['init']);
-    auth_check($status === 1 && os_auth_users($root.'/users.json') === $bootstrap,
-        'Bootstrap initialization must not overwrite accounts.');
+    auth_check($status === 1 && !file_exists($root.'/users.json'),
+        'Initialization without an operator password must fail closed.');
+    [$status] = auth_command(['init', '--password-stdin'], "changemeasap\n");
+    auth_check($status === 1 && !file_exists($root.'/users.json'),
+        'The old public password must not initialize an account.');
+    [$status, $output] = auth_command(['init', '--password-stdin'], "initial-test-password\n");
+    auth_check($status === 0, 'Initialization with an operator password failed: '.$output);
+    $initial = os_auth_users($root.'/users.json');
+    auth_check(isset($initial['admin']) && $initial['admin']['must_change'] === false &&
+        password_verify('initial-test-password', $initial['admin']['hash']), 'Admin initialization is incorrect.');
+    [$status] = auth_command(['init', '--password-stdin'], "other-test-password\n");
+    auth_check($status === 1 && os_auth_users($root.'/users.json') === $initial,
+        'Initialization must not overwrite accounts.');
     $login = auth_request('?f=login');
-    $good = auth_request('?f=login', ['username' => 'admin', 'password' => 'changemeasap',
-        'csrf' => auth_token($login)], true, auth_cookie($login));
-    auth_check($good['status'] === 303 && str_contains($good['headers'], 'Location: index.php?f=password'),
-        'Default login must require a password change.');
-    $cookie = auth_cookie($good);
-    $secondLogin = auth_request('?f=login');
-    $secondBootstrap = auth_request('?f=login', ['username' => 'admin', 'password' => 'changemeasap',
-        'csrf' => auth_token($secondLogin)], true, auth_cookie($secondLogin));
-    $secondCookie = auth_cookie($secondBootstrap);
-    foreach (['', '?f=ar', '?f=s', '?f=i', '?f=t', '?f=a', '?f=u', '?f=sf'] as $route) {
-        $response = auth_request($route, null, true, $cookie);
-        auth_check($response['status'] === 303 && str_contains($response['headers'], 'index.php?f=password'),
-            'Bootstrap account must not access data before password replacement: '.$route);
-    }
-    $change = auth_request('?f=password', null, true, $cookie);
-    $token = auth_token($change);
-    auth_check(auth_request('?f=password', ['current_password' => 'changemeasap',
-        'new_password' => 'replacement-test-password', 'confirmation' => 'replacement-test-password'],
-        true, $cookie)['status'] === 403, 'Password change must require CSRF.');
-    auth_check(auth_request('?f=password', ['current_password' => 'wrong',
-        'new_password' => 'replacement-test-password', 'confirmation' => 'replacement-test-password', 'csrf' => $token],
-        true, $cookie)['status'] === 400, 'Password change must verify current password.');
-    auth_check(auth_request('?f=password', ['current_password' => 'changemeasap',
-        'new_password' => 'changemeasap', 'confirmation' => 'changemeasap', 'csrf' => $token],
-        true, $cookie)['status'] === 400, 'Bootstrap password cannot be reused.');
-    $changed = auth_request('?f=password', ['current_password' => 'changemeasap',
-        'new_password' => 'replacement-test-password', 'confirmation' => 'replacement-test-password', 'csrf' => $token],
-        true, $cookie);
-    auth_check($changed['status'] === 303 && str_contains($changed['headers'], 'index.php?f=login'),
-        'Password change must require reauthentication.');
-    auth_check(auth_request('?f=ar', null, true, $cookie)['status'] === 303, 'Bootstrap session must be revoked.');
-    $secondSession = auth_request('?f=ar', null, true, $secondCookie);
-    auth_check($secondSession['status'] === 303 &&
-        str_contains($secondSession['headers'], 'Location: index.php?f=login'),
-        'Replacing the bootstrap password must revoke other bootstrap sessions.');
-    $login = auth_request('?f=login');
-    auth_check(auth_request('?f=login', ['username' => 'admin', 'password' => 'changemeasap',
-        'csrf' => auth_token($login)], true, auth_cookie($login))['status'] === 401,
-        'Bootstrap password must stop working after replacement.');
-    $good = auth_request('?f=login', ['username' => 'admin', 'password' => 'replacement-test-password',
+    $good = auth_request('?f=login', ['username' => 'admin', 'password' => 'initial-test-password',
         'csrf' => auth_token($login)], true, auth_cookie($login));
     auth_check($good['status'] === 303 &&
         auth_request('?f=ar', null, true, auth_cookie($good))['status'] === 200,
-        'Replacement password must unlock authenticated data access.');
+        'The operator-provisioned password must unlock authenticated access.');
+
+    $legacy = ['hash' => password_hash('changemeasap', PASSWORD_BCRYPT, ['cost' => 12]),
+        'revision' => bin2hex(random_bytes(32)), 'must_change' => true];
+    os_auth_update_users($root.'/users.json', function (array $users) use ($legacy): array {
+        $users['legacy'] = $legacy;
+        return $users;
+    });
+    $login = auth_request('?f=login');
+    $blocked = auth_request('?f=login', ['username' => 'legacy', 'password' => 'changemeasap',
+        'csrf' => auth_token($login)], true, auth_cookie($login));
+    auth_check($blocked['status'] === 401, 'Legacy unclaimed default accounts must not be usable.');
+    session_id('');
+    session_start();
+    $legacyId = session_id();
+    $_SESSION = ['user' => 'legacy', 'revision' => $legacy['revision'], 'started' => time(), 'seen' => time(),
+        'csrf' => bin2hex(random_bytes(32))];
+    session_write_close();
+    auth_check(auth_request('?f=ar', null, true, '__Host-ossec_session='.$legacyId)['status'] === 303,
+        'Existing legacy bootstrap sessions must be invalidated.');
+    [$status] = auth_command(['set', 'legacy', '--password-stdin'], "legacy-reset-password\n");
+    auth_check($status === 0, 'Legacy accounts must be recoverable through the administrator CLI.');
+    $login = auth_request('?f=login');
+    $recovered = auth_request('?f=login', ['username' => 'legacy', 'password' => 'legacy-reset-password',
+        'csrf' => auth_token($login)], true, auth_cookie($login));
+    auth_check($recovered['status'] === 303 &&
+        auth_request('?f=ar', null, true, auth_cookie($recovered))['status'] === 200,
+        'CLI-reset legacy accounts must be usable.');
     echo "Authentication HTTP and CLI checks passed.\n";
 } finally {
     if (is_resource($server)) {

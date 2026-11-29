@@ -49,7 +49,7 @@ try {
     }
     if (!in_array($command, ['init', 'set', 'delete'], true) ||
         !preg_match('/^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$/D', $name)) {
-        throw new RuntimeException('Usage: php bin/manage-users.php init | set|delete USERNAME [--password-stdin]');
+        throw new RuntimeException('Usage: php bin/manage-users.php init [--password-stdin] | set|delete USERNAME [--password-stdin]');
     }
     $path = os_auth_paths()['users'];
     os_auth_private_path(dirname($path), true, 0027);
@@ -57,13 +57,11 @@ try {
         throw new RuntimeException('Account file must not be a symbolic link.');
     }
     $hash = null;
-    if ($command === 'init') {
-        // Public bootstrap credentials never grant access to OSSEC data before replacement.
-        $hash = password_hash('changemeasap', PASSWORD_BCRYPT, ['cost' => 12]);
-    } elseif ($command === 'set') {
+    if ($command === 'init' || $command === 'set') {
         $password = read_password();
-        if (strlen($password) < 12 || strlen($password) > 72 || str_contains($password, "\0")) {
-            throw new RuntimeException('Use a password between 12 and 72 bytes, without NUL characters.');
+        if (strlen($password) < 12 || strlen($password) > 72 || str_contains($password, "\0") ||
+            $password === 'changemeasap') {
+            throw new RuntimeException('Use a unique password between 12 and 72 bytes, without NUL characters; the former default is forbidden.');
         }
         $hash = password_hash($password, PASSWORD_BCRYPT, ['cost' => 12]);
         unset($password);
@@ -79,7 +77,7 @@ try {
             unset($users[$name]);
         } else {
             $users[$name] = ['hash' => $hash, 'revision' => bin2hex(random_bytes(32)),
-                'must_change' => $command === 'init'];
+                'must_change' => false];
         }
         return $users;
     });
