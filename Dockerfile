@@ -6,9 +6,7 @@ ARG TZ=America/Chicago
 ENV OSSEC_DIR=/var/ossec/data \
     TZ=${TZ}
 
-RUN apt-get update && apt-get install -y --no-install-recommends openssl \
-    && rm -rf /var/lib/apt/lists/* \
-    && groupadd -g ${OSSEC_GID} ossec \
+RUN groupadd -g ${OSSEC_GID} ossec \
     && usermod -aG ossec www-data \
     && echo "date.timezone = ${TZ}" > /usr/local/etc/php/conf.d/timezone.ini \
     && openssl req -x509 -nodes -days 3650 -newkey rsa:2048 \
