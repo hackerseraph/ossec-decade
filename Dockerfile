@@ -1,4 +1,4 @@
-FROM php:7.4-apache
+FROM php:8.3-apache
 
 ARG OSSEC_GID=999
 ARG TZ=America/Chicago
