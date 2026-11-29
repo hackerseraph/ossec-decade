@@ -32,6 +32,7 @@ For information regarding commercial support, please visit <a href="http://www.o
 <br /><br /><br />
 <h3 class="my">Development team</h3>
 
+<dd><strong>hackerseraph</strong> - hackerseraph (at) gmail.com</dd>
 <dd><strong>Daniel Cid</strong> - dcid ( at ) dcid.me</dd>
 <dd><strong>Chris Abernethy</strong> - chris.abernethy (at) ossec.net</dd>
 <dd><strong>Vic Hargrave</strong> - ossec ( at )  vichargrave.com</dd>
